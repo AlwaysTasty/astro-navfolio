@@ -164,13 +164,13 @@ href = "/projects"
 
 [[config.home.navigation]]
 icon = "briefcase"
-title = "Resume"
+title = "Résumé"
 subtitle = "Experience & education"
 href = "/Resume.pdf"
 
 [[config.home.navigation]]
 icon = "link"
-title = "Contact Card"
+title = "Contact card"
 subtitle = "Save my contact"
 href = "/card"
 

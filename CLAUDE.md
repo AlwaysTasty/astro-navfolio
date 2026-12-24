@@ -35,7 +35,7 @@ The project is a fork of the **Navfolio** Astro template by dodolalorc.
 |---|---|
 | Almost all site copy: title, homepage intro, profile, top nav, homepage nav cards, social links, "Recently" list, page headings, theme, fonts | `src/config/site.toml` |
 | Homepage profile, experience, recognition and investing text | `src/data/profile.ts` |
-| Headshot: drop in `headshot.jpg` (or .png/.webp) and it appears on the homepage | `src/assets/` |
+| Homepage photo: drop in `headshot.jpg` (or .png/.webp) and it replaces `profile-photo.webp` (the dog) | `src/assets/` |
 | Design tokens, type and shared motion styles | `src/styles/refresh.css` |
 | Schema for that file (check it before adding a field) | `src/content.config.ts` |
 | About page | `src/content/about.mdx` |
