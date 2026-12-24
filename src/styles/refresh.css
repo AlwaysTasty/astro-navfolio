@@ -72,7 +72,7 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-:root[data-palette]:is([data-theme='dark'], [data-stage='night']) {
+:root[data-palette]:is([data-theme='dark'], [data-stage='night']:not([data-bright])) {
   --paper-bg: #0b0f18;
   --paper-bg-deep: #121826;
   --paper-page-bg: #0b0f18;
@@ -208,6 +208,30 @@ html.theme-change::view-transition-old(root),
 html.theme-change::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* The button's own icon turns over as the page does. */
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-change [data-theme-toggle] svg {
+    animation: icon-turn 850ms var(--ease);
+  }
+
+  @keyframes icon-turn {
+    from {
+      transform: rotate(-120deg) scale(0.4);
+    }
+  }
+
+  /* On arrival at the homepage the navigation settles in after the name. */
+  :root[data-stage] .blog-top-nav {
+    animation: nav-in 900ms ease 700ms backwards;
+  }
+
+  @keyframes nav-in {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 /* Page headings: supporting text lines up with the content below it. */

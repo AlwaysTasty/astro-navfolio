@@ -17,6 +17,7 @@ import {
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  NormalBlending,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
@@ -35,6 +36,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 export interface StageState {
   /** Overall strength of the points, 0 to 1. */
   field: number;
+  /** 0: a single line of light. 1: the surface has opened out of it. */
+  intro: number;
+  /** 0: drawn for a dark page. 1: for a light one. */
+  day: number;
   /** 0: open surface. 1: every point has landed on the screen. */
   morph: number;
   /** How much of the solid display has built in. */
@@ -71,7 +76,7 @@ const roundedRect = (w: number, h: number, r: number) => {
 };
 
 const fieldVertex = /* glsl */ `
-  uniform float uTime, uMorph, uOut, uSpread, uSink, uPixel, uCell, uShift;
+  uniform float uTime, uMorph, uOut, uSpread, uSink, uPixel, uCell, uShift, uIntro, uDay, uLift;
   uniform vec2 uPointer;
   uniform mat4 uDevice;
   uniform sampler2D a, b;
@@ -93,12 +98,22 @@ const fieldVertex = /* glsl */ `
     float u = g.x * 2.0 - 1.0;
     float d = pow(g.y, 1.3);
     float h = surface(u, d);
-    vec3 open = vec3(u * mix(13.0, 40.0, d) * uSpread, -4.9 - uSink * (1.0 + 5.5 * d) + h * 1.35, mix(9.0, -55.0, d));
+
+    // On arrival it runs out from the centre as one line, then opens into the surface.
+    float grown = clamp(uIntro * 1.75 - abs(u) * 0.75, 0.0, 1.0);
+    float drawn = smoothstep(0.0, 0.22, grown);
+    grown = grown * grown * (3.0 - 2.0 * grown);
+    float far = mix(0.3, d, grown);
+    vec3 open = vec3(
+      u * mix(13.0, 40.0, far) * uSpread,
+      -4.9 - uSink * (1.0 + 5.5 * far) + h * 1.35 * grown,
+      mix(9.0, -55.0, far)
+    );
 
     // The surface lifts towards the pointer.
     vec4 flatClip = projectionMatrix * viewMatrix * vec4(open, 1.0);
     vec2 away = (flatClip.xy / flatClip.w - uPointer) * vec2(1.6, 1.0);
-    float lift = exp(-dot(away, away) * 14.0);
+    float lift = exp(-dot(away, away) * 14.0) * uLift;
     open.y += lift * mix(0.7, 3.0, d);
 
     vec3 landed = (uDevice * vec4((g.x - 0.5) * ${SCREEN.w}, (g.y - 0.5) * ${SCREEN.h}, 0.03, 1.0)).xyz;
@@ -115,10 +130,13 @@ const fieldVertex = /* glsl */ `
     gl_PointSize = mix(clamp(46.0 / -view.z, 1.0, 2.6) * uPixel, uCell, m) * (1.0 - 0.5 * uOut);
 
     vec3 cool = mix(vec3(0.24, 0.32, 0.5), vec3(0.62, 0.71, 0.9), smoothstep(-0.6, 1.2, h));
-    vec3 tone = mix(cool, vec3(0.95, 0.76, 0.42), clamp(smoothstep(1.2, 2.4, h) + lift * 0.8, 0.0, 1.0));
+    cool = mix(cool, mix(vec3(0.56, 0.63, 0.77), vec3(0.13, 0.2, 0.38), smoothstep(-0.6, 1.2, h)), uDay);
+    vec3 gold = mix(vec3(0.95, 0.76, 0.42), vec3(0.7, 0.48, 0.13), uDay);
+    vec3 tone = mix(cool, gold, clamp(smoothstep(1.2, 2.4, h) + lift * 0.8, 0.0, 1.0));
     float sx = g.x + uShift;
     vec3 screen = sx < 1.0 ? textureLod(a, vec2(sx, g.y), 0.0).rgb : textureLod(b, vec2(sx - 1.0, g.y), 0.0).rgb;
     float edge = smoothstep(0.0, 0.12, g.y) * (1.0 - smoothstep(0.7, 1.0, g.y));
+    edge *= drawn;
     #ifdef LINES
       vColor = vec4(tone, 0.3 * edge * (1.0 - smoothstep(0.0, 0.14, uMorph)));
     #else
@@ -305,7 +323,11 @@ export async function createDisplay(
     uSink: { value: 0 },
     uPixel: { value: pixel },
     uCell: { value: 4 },
-    uPointer: { value: new Vector2(9, 9) },
+    uIntro: { value: 1 },
+    uDay: { value: 0 },
+    uPointer: { value: new Vector2() },
+    /** Strength of the lift under the pointer; it fades in and out, the position never lags. */
+    uLift: { value: 0 },
     uDevice: { value: new Matrix4() },
   };
   const shared = {
@@ -347,7 +369,8 @@ export async function createDisplay(
   // Drag to look around; it swings back on release. Vertical swipes still scroll the page.
   const drag = { active: false, x: 0, y: 0, turn: 0, tilt: 0 };
   const dragNow = { turn: 0, tilt: 0 };
-  const pointer = new Vector2(9, 9);
+  const pointer = new Vector2();
+  let hovering = false;
   const abort = new AbortController();
   const { signal } = abort;
   const soft = (v: number, max: number) => max * Math.tanh(v / max);
@@ -356,6 +379,8 @@ export async function createDisplay(
     (e) => {
       if (e.pointerType === 'mouse') {
         pointer.set((e.clientX / width) * 2 - 1, 1 - (e.clientY / height) * 2);
+        if (!hovering) uniforms.uPointer.value.copy(pointer);
+        hovering = true;
       }
       if (!drag.active) return;
       drag.turn = soft((e.clientX - drag.x) * 0.008, 1.1);
@@ -363,6 +388,7 @@ export async function createDisplay(
     },
     { signal, passive: true },
   );
+  document.documentElement.addEventListener('pointerleave', () => (hovering = false), { signal });
   view.addEventListener(
     'pointerdown',
     (e) => {
@@ -393,9 +419,11 @@ export async function createDisplay(
       }
       const ease = (from: number, to: number, speed: number) =>
         from + (to - from) * (1 - Math.exp(-speed * seconds));
-      dragNow.turn = ease(dragNow.turn, drag.turn, drag.active ? 18 : 5);
-      dragNow.tilt = ease(dragNow.tilt, drag.tilt, drag.active ? 18 : 5);
-      uniforms.uPointer.value.lerp(pointer, 1 - Math.exp(-5 * seconds));
+      dragNow.turn = ease(dragNow.turn, drag.turn, drag.active ? 40 : 5);
+      dragNow.tilt = ease(dragNow.tilt, drag.tilt, drag.active ? 40 : 5);
+      // Just enough smoothing to hide the mouse's own steps.
+      uniforms.uPointer.value.lerp(pointer, 1 - Math.exp(-45 * seconds));
+      uniforms.uLift.value = ease(uniforms.uLift.value, hovering ? 1 : 0, 6);
 
       // Sit the display in the middle of its box, wherever the layout puts that.
       const box = view.getBoundingClientRect();
@@ -425,6 +453,10 @@ export async function createDisplay(
       solid.visible = state.show > 0;
 
       uniforms.uTime.value = time;
+      uniforms.uIntro.value = state.intro;
+      uniforms.uDay.value = state.day;
+      // Added light can't be seen on a light page.
+      lines.material.blending = state.day > 0.5 ? NormalBlending : AdditiveBlending;
       uniforms.uMorph.value = state.morph;
       uniforms.uOut.value = state.out;
       uniforms.uField.value = state.field * (1 - lit.value);

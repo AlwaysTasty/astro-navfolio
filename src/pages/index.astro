@@ -389,7 +389,45 @@ const posts = sortByDateDesc(await getCollection('blog', ({ data }) => !data.dra
 
   @media (prefers-reduced-motion: no-preference) {
     h1 i {
-      animation: letter 1000ms var(--ease) calc(var(--i) * 38ms) both;
+      animation: letter 1000ms var(--ease) calc(150ms + var(--i) * 45ms) both;
+    }
+
+    /* The rest condenses in behind the name, while the surface opens out below. */
+    .headline,
+    .summary,
+    .actions {
+      animation: settle 900ms var(--ease) var(--wait) backwards;
+    }
+
+    .headline {
+      --wait: 650ms;
+    }
+
+    .summary {
+      --wait: 760ms;
+    }
+
+    .actions {
+      --wait: 870ms;
+    }
+
+    .photo {
+      animation: unveil 1100ms var(--ease) 500ms backwards;
+    }
+
+    @keyframes settle {
+      from {
+        opacity: 0;
+        filter: blur(8px);
+        transform: translateY(18px);
+      }
+    }
+
+    @keyframes unveil {
+      from {
+        clip-path: inset(100% 0 0 0);
+        transform: translateY(24px);
+      }
     }
 
     @keyframes letter {

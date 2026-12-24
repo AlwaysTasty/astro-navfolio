@@ -125,17 +125,41 @@ html:root{--font-config-en:${enFamily};--font-config-code:${codeFamily};--font-c
         localStorage.setItem(storageKey, theme);
       } catch {}
     };
-    const applyTheme = (theme, persist = true) => {
-      const nextTheme = theme === 'dark' ? 'dark' : 'light';
-      const toggleLabel = nextTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+    // The homepage opens dark in both themes, until the visitor asks for light while it is.
+    const brightKey = 'navfolio-bright';
+    const isBright = () => {
+      try {
+        return sessionStorage.getItem(brightKey) === '1';
+      } catch {
+        return root.hasAttribute('data-bright');
+      }
+    };
+    const setBright = (bright) => {
+      root.toggleAttribute('data-bright', bright);
+      try {
+        sessionStorage.setItem(brightKey, bright ? '1' : '0');
+      } catch {}
+    };
+    // What is on screen now, which the button always flips.
+    const isDark = () =>
+      root.dataset.theme === 'dark' ||
+      (root.dataset.stage === 'night' && !root.hasAttribute('data-bright'));
+    const sync = () => {
+      const dark = isDark();
+      const toggleLabel = dark ? 'Switch to light theme' : 'Switch to dark theme';
 
-      root.dataset.theme = nextTheme;
-      root.style.colorScheme = nextTheme;
-      themeMeta()?.setAttribute('content', nextTheme === 'dark' ? '#0b0f18' : '#ffffff');
+      root.style.colorScheme = dark ? 'dark' : 'light';
+      themeMeta()?.setAttribute('content', dark ? '#0b0f18' : '#ffffff');
       for (const button of document.querySelectorAll('[data-theme-toggle]')) {
         button.setAttribute('aria-label', toggleLabel);
         button.setAttribute('title', toggleLabel);
       }
+    };
+    const applyTheme = (theme, persist = true) => {
+      const nextTheme = theme === 'dark' ? 'dark' : 'light';
+      root.dataset.theme = nextTheme;
+      root.toggleAttribute('data-bright', nextTheme === 'light' && isBright());
+      sync();
       if (persist) setStoredTheme(nextTheme);
       window.dispatchEvent(
         new CustomEvent('navfolio:theme-change', { detail: { theme: nextTheme } }),
@@ -150,8 +174,12 @@ html:root{--font-config-en:${enFamily};--font-config-code:${codeFamily};--font-c
     if (!window.__navfolioTheme) {
       window.__navfolioTheme = {
         toggle() {
-          applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+          const next = isDark() ? 'light' : 'dark';
+          setBright(next === 'light' && root.dataset.stage === 'night');
+          applyTheme(next);
         },
+        sync,
+        isDark,
       };
     }
 
@@ -181,7 +209,7 @@ html:root{--font-config-en:${enFamily};--font-config-code:${codeFamily};--font-c
           root.animate(
             { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
             {
-              duration: 620,
+              duration: 850,
               easing: 'cubic-bezier(0.65, 0, 0.2, 1)',
               pseudoElement: '::view-transition-new(root)',
             },
