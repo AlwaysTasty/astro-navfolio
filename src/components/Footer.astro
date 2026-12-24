@@ -119,8 +119,14 @@ const { site } = await getSiteConfig();
     gap: 12px;
   }
 
+  /* Keeps the presence icons clear of the back-to-top button. */
+  @media (max-width: 1400px) {
+    .presence {
+      margin-right: 56px;
+    }
+  }
+
   @media (max-width: 720px) {
-    /* Keeps the presence icons clear of the back-to-top button. */
     .base {
       flex-direction: column;
       align-items: flex-start;
