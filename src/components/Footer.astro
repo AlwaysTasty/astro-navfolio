@@ -9,7 +9,7 @@ const { site } = await getSiteConfig();
 
 <footer data-pagefind-ignore>
   <div class="wrap contact" id="contact">
-    <h2 data-reveal="clip">Get in touch</h2>
+    <h2 data-reveal="clip">Contact</h2>
     <div class="contact-links" data-reveal>
       <a class="email" href={`mailto:${profile.email}`}>{profile.email}</a>
       <button type="button" data-copy-email={profile.email}>Copy email</button>
@@ -58,21 +58,20 @@ const { site } = await getSiteConfig();
 
   .contact {
     display: grid;
-    grid-template-columns: 5fr 7fr;
-    gap: 32px;
-    padding-block: clamp(72px, 10vw, 136px) clamp(56px, 7vw, 96px);
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 24px 40px;
+    padding-block: clamp(48px, 6vw, 72px) 40px;
   }
 
   h2 {
     margin: 0;
-    font-size: clamp(2.6rem, 6vw, 5rem);
-    line-height: 1;
-    letter-spacing: -0.02em;
+    font-size: 1.5rem;
+    line-height: 1.6;
   }
 
   .email {
     color: var(--paper-ink);
-    font-size: clamp(1.2rem, 2.4vw, 1.9rem);
+    font-size: 1.15rem;
     text-decoration-color: var(--gold);
     text-decoration-thickness: 1px;
     text-underline-offset: 8px;
@@ -95,7 +94,7 @@ const { site } = await getSiteConfig();
     display: flex;
     flex-wrap: wrap;
     gap: 4px 28px;
-    margin: 28px 0 0;
+    margin: 16px 0 0;
     padding: 0;
     list-style: none;
   }

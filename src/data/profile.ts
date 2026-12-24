@@ -1,20 +1,24 @@
 // Homepage content. Facts come from the résumé; keep the two in step.
 export const profile = {
   name: 'Wang Huiwen',
+  headline: 'Computing & Finance undergraduate, Nanyang Technological University',
   intro:
-    'Computing & Finance undergraduate at NTU, focused on fundamental equity research and building software and hardware systems.',
+    'I’m interested in fundamental equity research, especially small-cap biotech, and in building the software and hardware tools I use along the way.',
   resume: '/Resume.pdf',
   email: 'wang2608@e.ntu.edu.sg',
   linkedin: 'https://www.linkedin.com/in/wanghuiwen',
   github: 'https://github.com/AlwaysTasty',
 };
 
-export const experience = [
+export const education = [
   {
     period: '2026 to 2030 (expected)',
     title: 'Nanyang Technological University',
     detail: 'Bachelor of Applied Computing in Finance',
   },
+];
+
+export const experience = [
   {
     period: 'Current',
     title: 'Investment Interactive Club',

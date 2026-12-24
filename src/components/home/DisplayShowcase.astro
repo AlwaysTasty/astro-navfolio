@@ -37,7 +37,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
   <div class="stage">
     <div class="wrap grid">
       <div class="copy">
-        <h2 id="display-title">A desk display I built from parts</h2>
+        <h2 id="display-title">Desk display</h2>
         <ol>
           {
             screens.map((s, i) => (
@@ -50,7 +50,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
             ))
           }
         </ol>
-        <a class="text-link" href="/projects/esp32-telemetry-hardware/">How I built it</a>
+        <a class="text-link" href="/projects/esp32-telemetry-hardware/">Project details</a>
       </div>
 
       <figure>
@@ -197,7 +197,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
   }
 
   .showcase.is-3d {
-    height: 280vh;
+    height: 230vh;
   }
 
   .stage {
@@ -224,7 +224,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
 
   h2 {
     margin: 0 0 clamp(20px, 4vh, 44px);
-    font-size: clamp(2.1rem, 3.7vw, 3.5rem);
+    font-size: 1.9rem;
     line-height: 1.06;
     letter-spacing: -0.015em;
   }

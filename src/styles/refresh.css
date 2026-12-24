@@ -63,7 +63,7 @@
   --paper-shadow: none;
   --paper-shadow-lift: 0 18px 50px rgba(14, 21, 37, 0.14);
 
-  --page: 1240px;
+  --page: 1080px;
   --gutter: clamp(20px, 4.5vw, 64px);
   --layout-shell-width: 1000px;
   --layout-page-gutter: var(--gutter);
@@ -215,4 +215,15 @@ html.theme-change::view-transition-new(root) {
 .archive-header-shared .archive-subtitle {
   margin-inline: 0;
   text-align: left;
+}
+
+/* Inner pages share the header's and homepage's edges. */
+main.blog-layout.blog-layout-centered {
+  width: min(100%, var(--page));
+  max-width: none;
+  padding-inline: var(--gutter);
+}
+
+main.blog-layout.blog-layout-centered .article-card {
+  padding-inline: 0;
 }
