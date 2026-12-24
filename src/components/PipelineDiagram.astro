@@ -140,6 +140,30 @@
     transition-delay: 1100ms;
   }
 
+  /* Data keeps moving along the links. */
+  @media (prefers-reduced-motion: no-preference) {
+    .link::after {
+      animation: travel 2.2s linear infinite;
+    }
+
+    @keyframes travel {
+      from {
+        transform: translate(var(--from-x, -125px), var(--from-y, 0));
+        opacity: 0;
+      }
+
+      15%,
+      85% {
+        opacity: 1;
+      }
+
+      to {
+        transform: none;
+        opacity: 0;
+      }
+    }
+  }
+
   figcaption {
     margin-top: 16px;
     color: var(--paper-ink-faint);
@@ -181,6 +205,9 @@
     }
 
     .link::after {
+      --from-x: 0;
+      --from-y: -57px;
+
       right: auto;
       left: -3px;
     }

@@ -72,7 +72,7 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-:root[data-palette][data-theme='dark'] {
+:root[data-palette]:is([data-theme='dark'], [data-stage='night']) {
   --paper-bg: #0b0f18;
   --paper-bg-deep: #121826;
   --paper-page-bg: #0b0f18;
@@ -226,4 +226,104 @@ main.blog-layout.blog-layout-centered {
 
 main.blog-layout.blog-layout-centered .article-card {
   padding-inline: 0;
+}
+
+/*
+  The homepage is dark at both ends and turns light in between (data-stage, set by Opening.astro).
+  Registering the colours lets the whole page cross-fade as one.
+*/
+@property --paper-bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --paper-page-bg {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --paper-nav {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --paper-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --paper-ink-soft {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --paper-ink-faint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --paper-line {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --paper-line-strong {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --paper-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --gold {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@property --band {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #888;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-stage]:not(.theme-change) {
+    transition:
+      --paper-bg 900ms ease,
+      --paper-page-bg 900ms ease,
+      --paper-nav 900ms ease,
+      --paper-ink 900ms ease,
+      --paper-ink-soft 900ms ease,
+      --paper-ink-faint 900ms ease,
+      --paper-line 900ms ease,
+      --paper-line-strong 900ms ease,
+      --paper-accent 900ms ease,
+      --gold 900ms ease,
+      --band 900ms ease;
+  }
+}
+
+:root[data-stage] body > footer {
+  background: transparent;
+}
+
+/* The template colours headings from an unregistered token, which would jump ahead of the fade. */
+:root[data-stage] :is(h1, h2, h3) {
+  color: var(--paper-ink);
+}
+
+:root[data-stage='night'] .blog-top-nav {
+  background: transparent;
 }

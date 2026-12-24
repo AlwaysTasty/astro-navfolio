@@ -1,35 +1,59 @@
-// The desk display as a 3D object, showing the screens its real firmware draws.
-// Loaded only when the section is near the screen. Renders only while something moves.
+// One scene behind the homepage: a moving surface of points that folds up into the desk
+// display's screen, after which the display itself builds in around it.
+// The caller owns the clock and says how far along everything is.
 import {
-  CanvasTexture,
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
   Color,
   DirectionalLight,
   ExtrudeGeometry,
   Group,
   LinearFilter,
   LinearMipmapLinearFilter,
+  LineSegments,
+  type Material,
+  Matrix4,
   Mesh,
-  MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
+  Points,
   Scene,
   ShaderMaterial,
   Shape,
   ShapeGeometry,
   type Texture,
   TextureLoader,
+  Vector2,
   WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+export interface StageState {
+  /** Overall strength of the points, 0 to 1. */
+  field: number;
+  /** 0: open surface. 1: every point has landed on the screen. */
+  morph: number;
+  /** How much of the solid display has built in. */
+  show: number;
+  /** How far the points have scattered at the end. */
+  out: number;
+  /** Turn of the display, 0 to 1. */
+  turn: number;
+  /** Which screen, fractional while swiping. */
+  page: number;
+}
+
 export interface DisplayScene {
-  /** progress 0 to 1 turns the device; page is the screen to swipe to. */
-  set(progress: number, page: number): void;
+  render(state: StageState, seconds: number): void;
   dispose(): void;
 }
+
+const SCREEN = { w: 9.5, h: 5.383 };
+const CAMERA_Z = 30;
 
 const roundedRect = (w: number, h: number, r: number) => {
   const s = new Shape();
@@ -46,31 +70,83 @@ const roundedRect = (w: number, h: number, r: number) => {
   return s;
 };
 
-const shadowTexture = () => {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-  g.addColorStop(0, 'rgba(8,12,24,.55)');
-  g.addColorStop(0.45, 'rgba(8,12,24,.2)');
-  g.addColorStop(1, 'rgba(8,12,24,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 256, 256);
-  return new CanvasTexture(c);
-};
+const fieldVertex = /* glsl */ `
+  uniform float uTime, uMorph, uOut, uSpread, uSink, uPixel, uCell, uShift;
+  uniform vec2 uPointer;
+  uniform mat4 uDevice;
+  uniform sampler2D a, b;
+  varying vec4 vColor;
+
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+  float surface(float u, float d) {
+    float t = uTime;
+    return 1.9 * u * u * (0.35 + 0.65 * d)
+      + 0.55 * sin(u * 3.2 + t * 0.35 + d * 4.0)
+      + 0.32 * sin(u * 6.1 - t * 0.27 + d * 7.3)
+      + 0.8 * sin(d * 5.0 - t * 0.2) * cos(u * 1.7);
+  }
+
+  void main() {
+    vec2 g = position.xy;
+    float seed = hash(g);
+    float u = g.x * 2.0 - 1.0;
+    float d = pow(g.y, 1.3);
+    float h = surface(u, d);
+    vec3 open = vec3(u * mix(13.0, 40.0, d) * uSpread, -4.9 - uSink * (1.0 + 5.5 * d) + h * 1.35, mix(9.0, -55.0, d));
+
+    // The surface lifts towards the pointer.
+    vec4 flatClip = projectionMatrix * viewMatrix * vec4(open, 1.0);
+    vec2 away = (flatClip.xy / flatClip.w - uPointer) * vec2(1.6, 1.0);
+    float lift = exp(-dot(away, away) * 14.0);
+    open.y += lift * mix(0.7, 3.0, d);
+
+    vec3 landed = (uDevice * vec4((g.x - 0.5) * ${SCREEN.w}, (g.y - 0.5) * ${SCREEN.h}, 0.03, 1.0)).xyz;
+    float m = clamp(uMorph * 1.7 - seed * 0.45 - (1.0 - g.y) * 0.25, 0.0, 1.0);
+    m = m * m * (3.0 - 2.0 * m);
+
+    vec3 drift = vec3(hash(g + 1.7), hash(g + 4.1), hash(g + 9.3)) - 0.5;
+    vec3 p = mix(open, landed, m);
+    p += drift * vec3(5.0, 6.0, 7.0) * sin(3.14159 * m);
+    p += (drift * vec3(16.0, 10.0, 14.0) + vec3(0.0, 3.0, 0.0)) * uOut * uOut;
+
+    vec4 view = viewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * view;
+    gl_PointSize = mix(clamp(46.0 / -view.z, 1.0, 2.6) * uPixel, uCell, m) * (1.0 - 0.5 * uOut);
+
+    vec3 cool = mix(vec3(0.24, 0.32, 0.5), vec3(0.62, 0.71, 0.9), smoothstep(-0.6, 1.2, h));
+    vec3 tone = mix(cool, vec3(0.95, 0.76, 0.42), clamp(smoothstep(1.2, 2.4, h) + lift * 0.8, 0.0, 1.0));
+    float sx = g.x + uShift;
+    vec3 screen = sx < 1.0 ? textureLod(a, vec2(sx, g.y), 0.0).rgb : textureLod(b, vec2(sx - 1.0, g.y), 0.0).rgb;
+    float edge = smoothstep(0.0, 0.12, g.y) * (1.0 - smoothstep(0.7, 1.0, g.y));
+    #ifdef LINES
+      vColor = vec4(tone, 0.3 * edge * (1.0 - smoothstep(0.0, 0.14, uMorph)));
+    #else
+      vColor = vec4(mix(tone, screen, m), mix(0.9 * edge, 1.0, m) * (1.0 - uOut));
+    #endif
+  }
+`;
+
+const fieldFragment = /* glsl */ `
+  uniform float uField;
+  varying vec4 vColor;
+  void main() { gl_FragColor = vec4(vColor.rgb, vColor.a * uField); }
+`;
 
 export async function createDisplay(
   canvas: HTMLCanvasElement,
+  /** The box the display should fill; also where it can be dragged. */
+  view: HTMLElement,
   /** In the order the device itself has them. */
   screens: string[],
-  firstPage: number,
 ): Promise<DisplayScene> {
   const loader = new TextureLoader();
   const textures: Texture[] = await Promise.all(screens.map((src) => loader.loadAsync(src)));
+  const small = innerWidth < 800;
 
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-
+  let pixel = Math.min(devicePixelRatio, small ? 1.75 : 2);
+  renderer.setPixelRatio(pixel);
   for (const t of textures) {
     t.generateMipmaps = true;
     t.minFilter = LinearMipmapLinearFilter;
@@ -83,20 +159,58 @@ export async function createDisplay(
   const room = new RoomEnvironment();
   const environment = pmrem.fromScene(room, 0.04);
   scene.environment = environment.texture;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.6;
   pmrem.dispose();
 
-  const key = new DirectionalLight(0xffffff, 2.2);
+  const key = new DirectionalLight(0xffffff, 2.4);
   key.position.set(-4, 6, 6);
-  const rim = new DirectionalLight(0xe2b968, 2.6);
+  const rim = new DirectionalLight(0xe2b968, 3.4);
   rim.position.set(6, 2, -4);
   scene.add(key, rim);
 
+  // The solid parts build in and break up through one shared noise threshold.
+  const show = { value: 0 };
+  const dissolving = <T extends Material>(material: T) => {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uShow = show;
+      shader.vertexShader = shader.vertexShader
+        .replace('void main() {', 'varying vec3 vLocal;\nvoid main() {\nvLocal = position;')
+        .trim();
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          'void main() {',
+          `uniform float uShow; varying vec3 vLocal;
+          float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+          float n3(vec3 p) {
+            vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+              mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+          }
+          void main() {
+            float grain = 0.75 * n3(vLocal * 1.3) + 0.25 * n3(vLocal * 6.0);
+            float left = uShow * 1.08 - grain;
+            if (left < 0.0) discard;`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `outgoingLight += vec3(0.8, 0.55, 0.22) * (1.0 - smoothstep(0.0, 0.03, left)) * step(uShow, 0.995);
+          #include <opaque_fragment>`,
+        );
+    };
+    return material;
+  };
+
   // Units are centimetres: a 4.3 inch 480x272 panel is about 9.5 by 5.4.
+  const rig = new Group();
+  rig.rotation.x = 0.07;
   const device = new Group();
-  const bodyShape = roundedRect(11.2, 7, 0.55);
+  const solid = new Group();
+  const shell = dissolving(
+    new MeshStandardMaterial({ color: 0x2f3542, roughness: 0.5, metalness: 0.28 }),
+  );
   const body = new Mesh(
-    new ExtrudeGeometry(bodyShape, {
+    new ExtrudeGeometry(roundedRect(11.2, 7, 0.55), {
       depth: 1,
       bevelEnabled: true,
       bevelThickness: 0.14,
@@ -104,49 +218,28 @@ export async function createDisplay(
       bevelSegments: 8,
       curveSegments: 24,
     }),
-    new MeshStandardMaterial({ color: 0x2b303b, roughness: 0.52, metalness: 0.25 }),
+    shell,
   );
   body.position.z = -1.14;
-
+  const faceShape = new ShapeGeometry(roundedRect(10.7, 6.5, 0.38), 24);
   const face = new Mesh(
-    new ShapeGeometry(roundedRect(10.7, 6.5, 0.38), 24),
-    new MeshPhysicalMaterial({ color: 0x050609, roughness: 0.22, clearcoat: 1 }),
+    faceShape,
+    dissolving(new MeshPhysicalMaterial({ color: 0x050609, roughness: 0.22, clearcoat: 1 })),
   );
   face.position.z = 0.012;
-
-  const screenMaterial = new ShaderMaterial({
-    uniforms: {
-      a: { value: textures[0] },
-      b: { value: textures[1] },
-      shift: { value: 0 },
-    },
-    vertexShader: `varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    // The firmware changes page with a sideways swipe, so this does too.
-    fragmentShader: `uniform sampler2D a; uniform sampler2D b; uniform float shift; varying vec2 vUv;
-      void main() {
-        float x = vUv.x + shift;
-        vec2 dx = dFdx(vUv); vec2 dy = dFdy(vUv);
-        vec3 c = x < 1.0 ? textureGrad(a, vec2(x, vUv.y), dx, dy).rgb
-                         : textureGrad(b, vec2(x - 1.0, vUv.y), dx, dy).rgb;
-        gl_FragColor = vec4(c, 1.0);
-      }`,
-  });
-  const screen = new Mesh(new PlaneGeometry(9.5, 5.383), screenMaterial);
-  screen.position.z = 0.024;
-
   const glass = new Mesh(
-    new ShapeGeometry(roundedRect(10.7, 6.5, 0.38), 24),
-    new MeshPhysicalMaterial({
-      color: new Color(0x000000),
-      roughness: 0.08,
-      transparent: true,
-      opacity: 0.1,
-      clearcoat: 1,
-    }),
+    faceShape,
+    dissolving(
+      new MeshPhysicalMaterial({
+        color: new Color(0x000000),
+        roughness: 0.08,
+        transparent: true,
+        opacity: 0.1,
+        clearcoat: 1,
+      }),
+    ),
   );
   glass.position.z = 0.05;
-
   const foot = new Mesh(
     new ExtrudeGeometry(roundedRect(6.4, 3.4, 0.4), {
       depth: 0.35,
@@ -155,130 +248,200 @@ export async function createDisplay(
       bevelSize: 0.08,
       bevelSegments: 4,
     }),
-    body.material,
+    shell,
   );
   foot.rotation.x = -Math.PI / 2;
   foot.position.set(0, -4.05, -1.3);
 
-  device.add(body, face, screen, glass, foot);
-  scene.add(device);
-
-  const shadow = new Mesh(
-    new PlaneGeometry(14.5, 7),
-    new MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false }),
+  const pages = { a: { value: textures[0] }, b: { value: textures[1] }, uShift: { value: 0 } };
+  const lit = { value: 0 };
+  const screen = new Mesh(
+    new PlaneGeometry(SCREEN.w, SCREEN.h),
+    new ShaderMaterial({
+      uniforms: { ...pages, uLit: lit },
+      transparent: true,
+      vertexShader: `varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      // The firmware changes page with a sideways swipe, so this does too.
+      fragmentShader: `uniform sampler2D a, b; uniform float uShift, uLit; varying vec2 vUv;
+        void main() {
+          float x = vUv.x + uShift;
+          vec2 dx = dFdx(vUv); vec2 dy = dFdy(vUv);
+          vec3 c = x < 1.0 ? textureGrad(a, vec2(x, vUv.y), dx, dy).rgb
+                           : textureGrad(b, vec2(x - 1.0, vUv.y), dx, dy).rgb;
+          gl_FragColor = vec4(c, uLit);
+        }`,
+    }),
   );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0, -4.12, -0.6);
-  scene.add(shadow);
+  screen.position.z = 0.024;
+  solid.add(body, face, screen, glass, foot);
+  device.add(solid);
+  rig.add(device);
+  scene.add(rig);
+
+  // One grid of points in the screen's proportions; the lines join each row.
+  const [cols, rows] = small ? [128, 72] : [208, 117];
+  const grid = new Float32Array(cols * rows * 3);
+  const joins: number[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      grid[i * 3] = (c + 0.5) / cols;
+      grid[i * 3 + 1] = (r + 0.5) / rows;
+      if (c < cols - 1 && r % 2 === 0) joins.push(i, i + 1);
+    }
+  }
+  const positions = new BufferAttribute(grid, 3);
+  const pointGeometry = new BufferGeometry().setAttribute('position', positions);
+  const lineGeometry = new BufferGeometry().setAttribute('position', positions).setIndex(joins);
+  const uniforms = {
+    ...pages,
+    uTime: { value: 0 },
+    uMorph: { value: 0 },
+    uOut: { value: 0 },
+    uField: { value: 0 },
+    uSpread: { value: 1 },
+    /** Keeps the surface below the text on narrow or short screens. */
+    uSink: { value: 0 },
+    uPixel: { value: pixel },
+    uCell: { value: 4 },
+    uPointer: { value: new Vector2(9, 9) },
+    uDevice: { value: new Matrix4() },
+  };
+  const shared = {
+    uniforms,
+    vertexShader: fieldVertex,
+    fragmentShader: fieldFragment,
+    transparent: true,
+    depthWrite: false,
+  };
+  const points = new Points(pointGeometry, new ShaderMaterial(shared));
+  const lines = new LineSegments(
+    lineGeometry,
+    new ShaderMaterial({ ...shared, defines: { LINES: '' }, blending: AdditiveBlending }),
+  );
+  points.frustumCulled = lines.frustumCulled = false;
+  scene.add(lines, points);
 
   const camera = new PerspectiveCamera(26, 1, 0.1, 200);
+  camera.position.z = CAMERA_Z;
+  const worldHeight = 2 * CAMERA_Z * Math.tan((camera.fov * Math.PI) / 360);
 
-  const target = { turn: -0.62, tilt: 0.16, page: firstPage };
-  const now = { ...target };
-  const drag = { active: false, x: 0, y: 0, turn: 0, tilt: 0 };
-  const dragNow = { turn: 0, tilt: 0 };
-  let frame = 0;
-  let last = 0;
-
-  const draw = () => {
-    const page = Math.min(Math.max(now.page, 0), textures.length - 1);
-    const from = Math.min(Math.floor(page), textures.length - 2);
-    screenMaterial.uniforms.a.value = textures[from];
-    screenMaterial.uniforms.b.value = textures[from + 1];
-    screenMaterial.uniforms.shift.value = page - from;
-    device.rotation.set(now.tilt + dragNow.tilt, now.turn + dragNow.turn, 0);
-    renderer.render(scene, camera);
-  };
-
-  const tick = (time: number) => {
-    const dt = Math.min((time - last) / 1000, 0.05);
-    last = time;
-    const ease = (from: number, to: number, speed: number) =>
-      from + (to - from) * (1 - Math.exp(-speed * dt));
-    now.turn = ease(now.turn, target.turn, 7);
-    now.tilt = ease(now.tilt, target.tilt, 7);
-    now.page = ease(now.page, target.page, 9);
-    dragNow.turn = ease(dragNow.turn, drag.turn, drag.active ? 18 : 5);
-    dragNow.tilt = ease(dragNow.tilt, drag.tilt, drag.active ? 18 : 5);
-    draw();
-    const moving =
-      Math.abs(now.turn - target.turn) +
-        Math.abs(now.tilt - target.tilt) +
-        Math.abs(now.page - target.page) +
-        Math.abs(dragNow.turn - drag.turn) +
-        Math.abs(dragNow.tilt - drag.tilt) >
-      0.0008;
-    frame = moving ? requestAnimationFrame(tick) : 0;
-  };
-  const wake = () => {
-    if (frame) return;
-    last = performance.now();
-    frame = requestAnimationFrame(tick);
-  };
-
+  let width = 0;
+  let height = 0;
   const resize = () => {
-    const { clientWidth: w, clientHeight: h } = canvas;
-    if (!w || !h) return;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    // Keep the whole device, including its turned corners, inside the canvas.
-    const half = Math.tan((camera.fov * Math.PI) / 360);
-    const distance = Math.max(5.6 / half, 7 / (half * camera.aspect));
-    camera.position.set(0, 1.2, distance);
-    camera.lookAt(0, -0.5, 0);
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    draw();
+    uniforms.uSpread.value = Math.min(Math.max(camera.aspect / 1.6, 0.42), 1.4);
+    uniforms.uSink.value =
+      innerHeight < 500 ? 1 : Math.min(Math.max((1 - camera.aspect) / 0.5, 0), 1);
   };
   const sizes = new ResizeObserver(resize);
   sizes.observe(canvas);
+  resize();
 
   // Drag to look around; it swings back on release. Vertical swipes still scroll the page.
+  const drag = { active: false, x: 0, y: 0, turn: 0, tilt: 0 };
+  const dragNow = { turn: 0, tilt: 0 };
+  const pointer = new Vector2(9, 9);
   const abort = new AbortController();
   const { signal } = abort;
-  canvas.addEventListener(
+  const soft = (v: number, max: number) => max * Math.tanh(v / max);
+  addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerType === 'mouse') {
+        pointer.set((e.clientX / width) * 2 - 1, 1 - (e.clientY / height) * 2);
+      }
+      if (!drag.active) return;
+      drag.turn = soft((e.clientX - drag.x) * 0.008, 1.1);
+      drag.tilt = soft((e.clientY - drag.y) * 0.005, 0.4);
+    },
+    { signal, passive: true },
+  );
+  view.addEventListener(
     'pointerdown',
     (e) => {
       if (drag.active) return;
       Object.assign(drag, { active: true, x: e.clientX, y: e.clientY });
-      canvas.setPointerCapture(e.pointerId);
+      view.setPointerCapture(e.pointerId);
     },
     { signal },
   );
-  canvas.addEventListener(
-    'pointermove',
-    (e) => {
-      if (!drag.active) return;
-      const soft = (v: number, max: number) => max * Math.tanh(v / max);
-      drag.turn = soft((e.clientX - drag.x) * 0.008, 1.1);
-      drag.tilt = soft((e.clientY - drag.y) * 0.005, 0.4);
-      wake();
-    },
-    { signal },
-  );
-  const release = () => {
-    Object.assign(drag, { active: false, turn: 0, tilt: 0 });
-    wake();
-  };
-  canvas.addEventListener('pointerup', release, { signal });
-  canvas.addEventListener('pointercancel', release, { signal });
+  const release = () => Object.assign(drag, { active: false, turn: 0, tilt: 0 });
+  view.addEventListener('pointerup', release, { signal });
+  view.addEventListener('pointercancel', release, { signal });
 
-  resize();
-
+  let time = 0;
+  let slow = 0;
   return {
-    set(progress, page) {
-      target.turn = -0.62 + progress * 1.14;
-      target.tilt = 0.16 - Math.sin(progress * Math.PI) * 0.1;
-      target.page = page;
-      wake();
+    render(state, seconds) {
+      if (!width || !height) return;
+      time += seconds;
+      // Drop the resolution, never the motion, on devices that can't keep up.
+      slow = seconds > 0.024 ? slow + 1 : Math.max(slow - 1, 0);
+      if (slow > 45 && pixel > 1) {
+        slow = 0;
+        pixel = Math.max(pixel * 0.75, 1);
+        uniforms.uPixel.value = pixel;
+        renderer.setPixelRatio(pixel);
+        resize();
+      }
+      const ease = (from: number, to: number, speed: number) =>
+        from + (to - from) * (1 - Math.exp(-speed * seconds));
+      dragNow.turn = ease(dragNow.turn, drag.turn, drag.active ? 18 : 5);
+      dragNow.tilt = ease(dragNow.tilt, drag.tilt, drag.active ? 18 : 5);
+      uniforms.uPointer.value.lerp(pointer, 1 - Math.exp(-5 * seconds));
+
+      // Sit the display in the middle of its box, wherever the layout puts that.
+      const box = view.getBoundingClientRect();
+      const unit = worldHeight / height;
+      const scale = Math.min(box.height / 9.6, box.width / 12.6) * unit;
+      rig.scale.setScalar(scale);
+      rig.position.set(
+        (box.left + box.width / 2 - width / 2) * unit,
+        (height / 2 - box.top - box.height / 2) * unit,
+        0,
+      );
+      device.rotation.set(
+        0.16 - Math.sin(state.turn * Math.PI) * 0.1 + dragNow.tilt,
+        -0.62 + state.turn * 1.14 + dragNow.turn,
+        0,
+      );
+      rig.updateMatrixWorld(true);
+
+      const page = Math.min(Math.max(state.page, 0), textures.length - 1);
+      const from = Math.min(Math.floor(page), textures.length - 2);
+      pages.a.value = textures[from];
+      pages.b.value = textures[from + 1];
+      pages.uShift.value = page - from;
+
+      show.value = state.show;
+      lit.value = Math.min(Math.max((state.show - 0.45) / 0.55, 0), 1);
+      solid.visible = state.show > 0;
+
+      uniforms.uTime.value = time;
+      uniforms.uMorph.value = state.morph;
+      uniforms.uOut.value = state.out;
+      uniforms.uField.value = state.field * (1 - lit.value);
+      uniforms.uCell.value = ((SCREEN.w * scale) / unit / cols) * pixel * 1.05;
+      uniforms.uDevice.value.copy(device.matrixWorld);
+      points.visible = uniforms.uField.value > 0.002;
+      lines.visible = points.visible && state.morph < 0.14;
+
+      renderer.render(scene, camera);
     },
     dispose() {
-      cancelAnimationFrame(frame);
       abort.abort();
       sizes.disconnect();
       scene.traverse((o) => {
-        if (!(o instanceof Mesh)) return;
+        if (!(o instanceof Mesh || o instanceof Points || o instanceof LineSegments)) return;
         o.geometry.dispose();
-        o.material.dispose();
+        (o.material as Material).dispose();
       });
       for (const t of textures) t.dispose();
       environment.dispose();

@@ -9,16 +9,18 @@ import { getHtmlLang } from '../utils/ui-text';
 interface Props {
   title: string;
   description: string;
+  /** The homepage starts dark in both themes. */
+  stage?: 'night';
 }
 
-const { title, description } = Astro.props;
+const { title, description, stage } = Astro.props;
 const siteConfig = await getSiteConfig();
 const palette = siteConfig.theme.palette;
 const htmlLang = getHtmlLang(siteConfig);
 ---
 
 <!doctype html>
-<html lang={htmlLang} data-palette={palette}>
+<html lang={htmlLang} data-palette={palette} data-stage={stage}>
   <head>
     <BaseHead title={title} description={description} />
     <slot name="head" />

@@ -1,0 +1,500 @@
+---
+// The homepage's opening. A surface of points moves behind the introduction; scrolling folds
+// it up into the desk display, which then turns through its real screens and breaks up again.
+// Without WebGL or JavaScript, or under reduced motion, both parts simply sit one after the other.
+import { Image } from 'astro:assets';
+import clock from '../../assets/display/clock.webp';
+import media from '../../assets/display/media.webp';
+import overview from '../../assets/display/overview.webp';
+
+// `page` is the screen's place on the device, so the swipe goes the way it really does.
+const screens = [
+  {
+    src: clock,
+    page: 1,
+    alt: 'Clock screen: time, weather, SGX and NYSE opening hours, S&P 500 and STI',
+    title: 'Markets',
+    text: 'SGX and NYSE hours, the S&P 500 and the STI beside the clock.',
+  },
+  {
+    src: overview,
+    page: 0,
+    alt: 'Overview screen: processor, graphics, memory, disk and network readings',
+    title: 'The computer',
+    text: 'Processor, graphics, memory and network readings, sent over one USB cable.',
+  },
+  {
+    src: media,
+    page: 2,
+    alt: 'Media screen: cover art, track title and playback buttons',
+    title: 'Music',
+    text: 'The current track, with buttons that control the PC.',
+  },
+];
+const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.src);
+---
+
+<section class="opening" data-opening>
+  <script is:inline>
+    // Before first paint, so a reload or Back returns to the right place on the taller page.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.currentScript.parentElement.classList.add('is-3d');
+    }
+  </script>
+  <canvas data-screens={JSON.stringify(onDevice)} aria-hidden="true"></canvas>
+  <div class="stage">
+    <div class="hero wrap" data-hero><slot /></div>
+    <div class="show wrap" data-show aria-labelledby="display-title" role="region">
+      <div class="copy">
+        <h2 id="display-title">Desk display</h2>
+        <ol>
+          {
+            screens.map((s, i) => (
+              <li data-step={i} data-page={s.page} data-active={i === 0 ? 'true' : undefined}>
+                <button type="button" aria-pressed={i === 0 ? 'true' : 'false'}>
+                  {s.title}
+                </button>
+                <p>{s.text}</p>
+              </li>
+            ))
+          }
+        </ol>
+        <a class="text-link" href="/projects/esp32-telemetry-hardware/">Project details</a>
+      </div>
+
+      <figure>
+        <div class="view" data-view>
+          <div class="flat">
+            {
+              screens.map((s, i) => (
+                <Image
+                  src={s.src}
+                  alt={s.alt}
+                  widths={[480, 960]}
+                  sizes="(max-width: 860px) 90vw, 620px"
+                  quality={90}
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                  data-screen={i}
+                  data-active={i === 0 ? 'true' : undefined}
+                />
+              ))
+            }
+          </div>
+        </div>
+        <figcaption>
+          Screens drawn by the display’s own firmware, with sample data. The case is a simplified
+          model.<span class="hint"> Drag to turn it.</span>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<script>
+  import type { DisplayScene } from '../../scripts/display-scene';
+
+  let cleanup: (() => void) | undefined;
+  const root = document.documentElement;
+  const clamp = (v: number) => Math.min(Math.max(v, 0), 1);
+  const ramp = (v: number, from: number, to: number) => {
+    const t = clamp((v - from) / (to - from));
+    return t * t * (3 - 2 * t);
+  };
+
+  // Where each part of the opening happens, as a fraction of its scroll.
+  const SCREENS_FROM = 0.44;
+  const SCREENS_TO = 0.88;
+
+  const setup = () => {
+    cleanup?.();
+    cleanup = undefined;
+    const section = document.querySelector<HTMLElement>('[data-opening]');
+    if (!section) return;
+
+    const canvas = section.querySelector('canvas')!;
+    const hero = section.querySelector<HTMLElement>('[data-hero]')!;
+    const show = section.querySelector<HTMLElement>('[data-show]')!;
+    const view = section.querySelector<HTMLElement>('[data-view]')!;
+    const steps = [...section.querySelectorAll<HTMLElement>('[data-step]')];
+    const flats = [...section.querySelectorAll<HTMLElement>('[data-screen]')];
+    const footer = document.querySelector<HTMLElement>('body > footer');
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const abort = new AbortController();
+    const { signal } = abort;
+    let scene: DisplayScene | undefined;
+    let gone = false;
+    let active = 0;
+    let frame = 0;
+    let last = 0;
+
+    const activate = (index: number) => {
+      if (index === active) return;
+      active = index;
+      for (const list of [steps, flats]) {
+        list.forEach((el, i) => el.toggleAttribute('data-active', i === index));
+      }
+      steps.forEach((el, i) =>
+        el.querySelector('button')!.setAttribute('aria-pressed', String(i === index)),
+      );
+    };
+
+    const room = () => section.offsetHeight - innerHeight;
+    const goal = { p: 0, end: 0 };
+    const measure = () => {
+      const box = section.getBoundingClientRect();
+      const is3d = section.classList.contains('is-3d');
+      goal.p = is3d
+        ? clamp(-box.top / Math.max(room(), 1))
+        : box.bottom < innerHeight * 0.4
+          ? 1
+          : 0;
+      const f = footer?.getBoundingClientRect();
+      goal.end = f ? clamp((innerHeight - f.top) / Math.min(f.height, innerHeight)) : 0;
+      // The page is dark at both ends and turns light in between, unless the theme is dark.
+      root.dataset.stage = goal.p < 0.93 || goal.end > 0.45 ? 'night' : 'day';
+    };
+    // Set the tall layout first, so everything below is measured against it.
+    section.classList.toggle('is-3d', !still);
+    measure();
+    const now = { p: goal.p, end: 0, page: Number(steps[0].dataset.page), field: 0 };
+
+    const tick = (time: number) => {
+      const dt = Math.min((time - last) / 1000, 0.05);
+      last = time;
+      const ease = (from: number, to: number, speed: number) =>
+        Math.abs(to - from) < 0.0004 ? to : from + (to - from) * (1 - Math.exp(-speed * dt));
+      now.p = ease(now.p, goal.p, 8);
+      now.end = ease(now.end, goal.end, 6);
+      now.field = ease(now.field, innerHeight < 500 ? 0.5 : 1, 1.6);
+
+      const { p } = now;
+      const along = clamp((p - SCREENS_FROM) / (SCREENS_TO - SCREENS_FROM));
+      const index = Math.min(Math.floor(along * steps.length), steps.length - 1);
+      activate(index);
+      now.page = ease(now.page, Number(steps[index].dataset.page), 9);
+
+      const heroOut = ramp(p, 0.03, 0.17);
+      hero.style.opacity = String(1 - heroOut);
+      hero.style.transform = `translateY(${-heroOut * 90}px)`;
+      hero.style.filter = heroOut > 0 && heroOut < 1 ? `blur(${heroOut * 10}px)` : '';
+      hero.inert = heroOut > 0.6;
+      const showIn = ramp(p, 0.36, 0.45) * (1 - ramp(p, 0.9, 0.97));
+      show.style.opacity = String(showIn);
+      show.style.setProperty('--rise', `${(1 - showIn) * (p < 0.6 ? 40 : -40)}px`);
+      show.inert = showIn < 0.4;
+
+      const ending = p >= 1;
+      scene!.render(
+        ending
+          ? { field: now.end * 0.5, morph: 0, show: 0, out: 0, turn: 0, page: now.page }
+          : {
+              field: now.field,
+              morph: ramp(p, 0.06, 0.36),
+              show: ramp(p, 0.31, 0.44) * (1 - ramp(p, 0.9, 0.96)),
+              out: ramp(p, 0.92, 1),
+              turn: along,
+              page: now.page,
+            },
+        dt,
+      );
+      // Rest while neither end of the page is in view.
+      const busy = p < 1 || goal.p < 1 || now.end > 0 || goal.end > 0;
+      frame = busy ? requestAnimationFrame(tick) : 0;
+    };
+    const wake = () => {
+      if (!scene || frame) return;
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    };
+
+    addEventListener(
+      'scroll',
+      () => {
+        measure();
+        wake();
+      },
+      { passive: true, signal },
+    );
+    addEventListener(
+      'resize',
+      () => {
+        measure();
+        wake();
+      },
+      { signal },
+    );
+
+    steps.forEach((step, i) =>
+      step.querySelector('button')!.addEventListener(
+        'click',
+        () => {
+          if (!section.classList.contains('is-3d')) return activate(i);
+          const share = (i + 0.5) / steps.length;
+          const at = SCREENS_FROM + (SCREENS_TO - SCREENS_FROM) * share;
+          scrollTo({
+            top: scrollY + section.getBoundingClientRect().top + room() * at,
+            behavior: 'smooth',
+          });
+        },
+        { signal },
+      ),
+    );
+
+    const start = async () => {
+      try {
+        const { createDisplay } = await import('../../scripts/display-scene');
+        const made = await createDisplay(canvas, view, JSON.parse(canvas.dataset.screens!));
+        if (gone) return made.dispose();
+        scene = made;
+        section.classList.add('is-ready');
+        measure();
+        wake();
+      } catch {
+        // No WebGL: show the two parts one after the other instead.
+        section.classList.remove('is-3d');
+        show.removeAttribute('style');
+        show.inert = false;
+        measure();
+      }
+    };
+
+    if (!still) {
+      show.inert = goal.p < 0.4;
+      start();
+    }
+
+    cleanup = () => {
+      gone = true;
+      abort.abort();
+      cancelAnimationFrame(frame);
+      scene?.dispose();
+    };
+  };
+
+  document.addEventListener('astro:page-load', setup);
+  document.addEventListener('astro:before-swap', () => {
+    cleanup?.();
+    cleanup = undefined;
+  });
+</script>
+
+<style>
+  canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100lvh;
+    pointer-events: none;
+  }
+
+  .opening:not(.is-3d) canvas {
+    display: none;
+  }
+
+  .stage {
+    position: relative;
+    z-index: 1;
+  }
+
+  .hero {
+    padding-block: 128px 72px;
+  }
+
+  .opening.is-3d {
+    height: 520vh;
+  }
+
+  .is-3d .stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+  }
+
+  .is-3d .hero {
+    position: absolute;
+    inset: 0;
+    align-content: start;
+    padding-top: clamp(96px, 17vh, 176px);
+    will-change: opacity, transform;
+  }
+
+  .show {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: clamp(24px, 4vw, 72px);
+    align-items: center;
+    padding-block: 48px 96px;
+  }
+
+  .is-3d .show {
+    position: absolute;
+    inset: 0;
+    padding-block: 72px 24px;
+    opacity: 0;
+  }
+
+  .is-3d .copy {
+    transform: translateY(var(--rise, 0));
+  }
+
+  h2 {
+    margin: 0 0 clamp(16px, 3vh, 32px);
+    font-size: clamp(2rem, 3.6vw, 3.2rem);
+    line-height: 1.06;
+    letter-spacing: -0.015em;
+  }
+
+  ol {
+    display: grid;
+    margin: 0 0 clamp(12px, 2vh, 24px);
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    padding-left: 18px;
+    border-left: 2px solid var(--paper-line);
+    transition: border-color 300ms ease;
+  }
+
+  li[data-active] {
+    border-color: var(--gold);
+  }
+
+  li button {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--paper-ink-faint);
+    font: 600 1.05rem var(--sans);
+    cursor: pointer;
+    transition: color 300ms ease;
+  }
+
+  li[data-active] button,
+  li button:hover {
+    color: var(--paper-ink);
+  }
+
+  li p {
+    margin: 0;
+    color: var(--paper-ink-soft);
+  }
+
+  .is-3d li p {
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition:
+      max-height 420ms var(--ease),
+      opacity 300ms ease;
+  }
+
+  .is-3d li[data-active] p {
+    max-height: 8em;
+    padding-bottom: 12px;
+    opacity: 1;
+  }
+
+  figure {
+    min-width: 0;
+    margin: 0;
+  }
+
+  .view {
+    display: grid;
+    place-items: center;
+    height: min(66vh, 620px);
+    touch-action: pan-y;
+  }
+
+  .is-3d .view {
+    cursor: grab;
+  }
+
+  .is-3d .view:active {
+    cursor: grabbing;
+  }
+
+  .flat {
+    display: grid;
+    width: min(86%, 620px);
+    padding: 3.2%;
+    border-radius: 14px;
+    background: #0a0c12;
+    box-shadow: var(--paper-shadow-lift);
+  }
+
+  .is-3d .flat {
+    visibility: hidden;
+  }
+
+  .flat img {
+    grid-area: 1 / 1;
+    display: block;
+    width: 100%;
+    border-radius: 0;
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+
+  .flat img[data-active] {
+    opacity: 1;
+  }
+
+  figcaption {
+    max-width: 58ch;
+    margin-inline: auto;
+    color: var(--paper-ink-faint);
+    font-size: 0.88rem;
+    text-align: center;
+  }
+
+  .hint {
+    display: none;
+  }
+
+  .is-ready.is-3d .hint {
+    display: inline;
+  }
+
+  @media (max-width: 860px) and (orientation: portrait) {
+    .is-3d .hero {
+      padding-top: 88px;
+    }
+
+    .show {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    figure {
+      order: -1;
+    }
+
+    .view {
+      height: 38svh;
+    }
+  }
+
+  @media (max-height: 500px) {
+    h2 {
+      margin-bottom: 8px;
+      font-size: 1.6rem;
+    }
+
+    .view {
+      height: 72vh;
+    }
+
+    .is-3d li p,
+    figcaption {
+      display: none;
+    }
+  }
+</style>
