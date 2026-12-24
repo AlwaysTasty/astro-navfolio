@@ -42,6 +42,8 @@ const siteConfig = await getSiteConfig();
             </select>
             <button class="btn primary" type="button" id="pick">Choose files</button>
             <input id="file" type="file" multiple hidden />
+            <button class="btn" type="button" id="resume-pick">Replace résumé</button>
+            <input id="resume" type="file" accept="application/pdf" hidden />
           </div>
           <div class="drop" id="drop">or drop files here</div>
           <progress id="progress" max="100" value="0" hidden></progress>
@@ -186,6 +188,27 @@ const siteConfig = await getSiteConfig();
     });
     $('login-error').textContent = res.ok ? '' : 'Wrong passphrase.';
     if (res.ok) void refresh();
+  });
+
+  const resume = $<HTMLInputElement>('resume');
+  $('resume-pick').addEventListener('click', () => resume.click());
+  resume.addEventListener('change', async () => {
+    const file = resume.files?.[0];
+    resume.value = '';
+    // Confirmed because this publishes the file on the public site.
+    if (!file || !confirm(`Make "${file.name}" your public résumé?`)) return;
+    status.textContent = 'Uploading résumé…';
+    try {
+      await uploadPresigned('resume/Resume.pdf', file, {
+        access: 'public',
+        contentType: 'application/pdf',
+        handleUploadUrl: '/api/files/upload',
+      });
+      status.textContent = 'Résumé updated. /Resume.pdf shows it within a minute.';
+    } catch (error) {
+      status.textContent = `Résumé upload failed: ${(error as Error).message}`;
+    }
+    void refresh();
   });
 
   const input = $<HTMLInputElement>('file');

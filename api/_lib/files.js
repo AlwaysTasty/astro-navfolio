@@ -5,6 +5,10 @@ import { list } from '@vercel/blob';
 export const MAX_FILE = 100 * 1024 * 1024;
 // Stay under the 1 GB Hobby storage quota with some headroom.
 export const STORAGE_LIMIT = 900 * 1024 * 1024;
+// The live résumé: one fixed path, overwritten from /files, outside the expiry scheme.
+export const RESUME_PATH = 'resume/Resume.pdf';
+// Under the 4.5 MB response limit of the function that serves it.
+export const MAX_RESUME = 4 * 1024 * 1024;
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 
 const sign = (exp) =>

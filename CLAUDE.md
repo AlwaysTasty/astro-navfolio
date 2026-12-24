@@ -39,7 +39,7 @@ The project is a fork of the **Navfolio** Astro template by dodolalorc.
 | Projects page intro | `src/content/projects/index.mdx` |
 | One file per project (frontmatter: `title`, `description`, `date`, `tags`, `showHeroImage`, `comments`, `sidebar`) | `src/content/projects/*.md` |
 | Blog posts (folder doesn't exist yet; create it; `bun run post:new` scaffolds one) | `src/content/blog/` |
-| Résumé (linked from nav, homepage and card) | `public/Resume.pdf` |
+| Résumé, linked everywhere as `/Resume.pdf`. Updated with "Replace résumé" on `/files` (no commit or deploy): `api/resume.js` serves the upload, via a `vercel.json` rewrite. Don't add a static `public/Resume.pdf`; it would override the rewrite. `/Resume.pdf` is 404 on the local dev server | `public/resume-fallback.pdf` |
 | Avatar (still a dog photo; owner should replace it with a headshot) | `public/images/ndd_coke.jpg` |
 | Homepage (also holds the mobile-redirect script) | `src/pages/index.astro` |
 | Mobile intro card | `src/pages/card.astro` |

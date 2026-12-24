@@ -20,5 +20,11 @@
       "path": "/api/files/cleanup",
       "schedule": "0 20 * * *"
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/Resume.pdf",
+      "destination": "/api/resume"
+    }
   ]
 }
