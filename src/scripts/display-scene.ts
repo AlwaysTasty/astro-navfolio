@@ -8,7 +8,6 @@ import {
   Color,
   DirectionalLight,
   DoubleSide,
-  ExtrudeGeometry,
   Group,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -17,7 +16,6 @@ import {
   Matrix4,
   Mesh,
   MeshPhysicalMaterial,
-  MeshStandardMaterial,
   NormalBlending,
   PerspectiveCamera,
   PlaneGeometry,
@@ -32,6 +30,7 @@ import {
   Vector2,
   WebGLRenderer,
 } from 'three';
+import { createBoard } from './display-board';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export interface StageState {
@@ -55,6 +54,8 @@ export interface StageState {
   out: number;
   /** Turn of the display, 0 to 1. */
   turn: number;
+  /** 0: facing the viewer. 1: turned round to show the back. */
+  back: number;
   /** Which screen, fractional while swiping. */
   page: number;
 }
@@ -253,22 +254,8 @@ export async function createDisplay(
   rig.rotation.x = 0.07;
   const device = new Group();
   const solid = new Group();
-  const shell = dissolving(
-    new MeshStandardMaterial({ color: 0x2f3542, roughness: 0.5, metalness: 0.28 }),
-  );
-  const body = new Mesh(
-    new ExtrudeGeometry(roundedRect(11.2, 7, 0.55), {
-      depth: 1,
-      bevelEnabled: true,
-      bevelThickness: 0.14,
-      bevelSize: 0.14,
-      bevelSegments: 8,
-      curveSegments: 24,
-    }),
-    shell,
-  );
-  body.position.z = -1.14;
-  const faceShape = new ShapeGeometry(roundedRect(10.7, 6.5, 0.38), 24);
+  const board = createBoard(dissolving, roundedRect, small);
+  const faceShape = new ShapeGeometry(roundedRect(10.6, 6.75, 0.06), 24);
   const face = new Mesh(
     faceShape,
     dissolving(new MeshPhysicalMaterial({ color: 0x050609, roughness: 0.22, clearcoat: 1 })),
@@ -287,19 +274,6 @@ export async function createDisplay(
     ),
   );
   glass.position.z = 0.05;
-  const foot = new Mesh(
-    new ExtrudeGeometry(roundedRect(6.4, 3.4, 0.4), {
-      depth: 0.35,
-      bevelEnabled: true,
-      bevelThickness: 0.08,
-      bevelSize: 0.08,
-      bevelSegments: 4,
-    }),
-    shell,
-  );
-  foot.rotation.x = -Math.PI / 2;
-  foot.position.set(0, -4.05, -1.3);
-
   const pages = { a: { value: textures[0] }, b: { value: textures[1] }, uShift: { value: 0 } };
   const lit = { value: 0 };
   const screen = new Mesh(
@@ -321,7 +295,7 @@ export async function createDisplay(
     }),
   );
   screen.position.z = 0.024;
-  solid.add(body, face, screen, glass, foot);
+  solid.add(board.root, face, screen, glass);
   device.add(solid);
   rig.add(device);
   scene.add(rig);
@@ -478,7 +452,7 @@ export async function createDisplay(
       // Sit the display in the middle of its box, wherever the layout puts that.
       const box = view.getBoundingClientRect();
       const unit = worldHeight / height;
-      const scale = Math.min(box.height / 9.6, box.width / 12.6) * unit;
+      const scale = Math.min(box.height / 8.4, box.width / 12.4) * unit;
       rig.scale.setScalar(scale);
       rig.position.set(
         (box.left + box.width / 2 - width / 2) * unit,
@@ -487,7 +461,7 @@ export async function createDisplay(
       );
       device.rotation.set(
         0.16 - Math.sin(state.turn * Math.PI) * 0.1 + dragNow.tilt,
-        -0.62 + state.turn * 1.14 + dragNow.turn,
+        -0.62 + state.turn * 1.14 + state.back * (Math.PI - 0.72) + dragNow.turn,
         0,
       );
       rig.updateMatrixWorld(true);
@@ -535,6 +509,7 @@ export async function createDisplay(
         (o.material as Material).dispose();
       });
       for (const t of textures) t.dispose();
+      board.dispose();
       environment.dispose();
       room.dispose();
       renderer.dispose();

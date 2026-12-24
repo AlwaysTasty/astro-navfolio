@@ -31,6 +31,15 @@ const screens = [
     text: 'The current track, with buttons that control the PC.',
   },
 ];
+// The last step turns the 3D model round; there is no flat picture of it.
+const steps = [
+  ...screens,
+  {
+    page: 2,
+    title: 'The board',
+    text: 'An ESP32 on the back of a 4.3-inch touch panel, joined by ribbon cable.',
+  },
+];
 const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.src);
 ---
 
@@ -49,7 +58,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
         <h2 id="display-title">Desk display</h2>
         <ol>
           {
-            screens.map((s, i) => (
+            steps.map((s, i) => (
               <li data-step={i} data-page={s.page} data-active={i === 0 ? 'true' : undefined}>
                 <button type="button" aria-pressed={i === 0 ? 'true' : 'false'}>
                   {s.title}
@@ -82,8 +91,8 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
           </div>
         </div>
         <figcaption>
-          Screens drawn by the display’s own firmware, with sample data. The case is a simplified
-          model.<span class="hint"> Drag to turn it.</span>
+          Screens drawn by the display’s own firmware, with sample data. The board is modelled from
+          the real one.<span class="hint"> Drag to turn it.</span>
         </figcaption>
       </figure>
     </div>
@@ -220,6 +229,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
               show: 0,
               out: 0,
               turn: 0,
+              back: 0,
               page: now.page,
             }
           : {
@@ -233,6 +243,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
               show: ramp(p, 0.31, 0.44) * (1 - ramp(p, 0.9, 0.96)),
               out: ramp(p, 0.92, 1),
               turn: along,
+              back: ramp(along, 0.7, 0.86),
               page: now.page,
             },
         dt,
@@ -333,6 +344,10 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
     display: none;
   }
 
+  .opening:not(.is-3d) li[data-step='3'] {
+    display: none;
+  }
+
   .stage {
     position: relative;
     z-index: 1;
@@ -343,7 +358,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
   }
 
   .opening.is-3d {
-    height: 520vh;
+    height: 600vh;
   }
 
   .is-3d .stage {
