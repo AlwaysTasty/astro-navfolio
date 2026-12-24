@@ -26,6 +26,8 @@ interface Props {
   note?: string;
   pathname?: string;
   showPageView?: boolean;
+  period?: string;
+  transitionName?: string;
 }
 
 const {
@@ -44,6 +46,8 @@ const {
   note,
   pathname = Astro.url.pathname,
   showPageView = false,
+  period,
+  transitionName,
 } = Astro.props;
 const tagLinks = tags.map((tag) =>
   typeof tag === 'string' ? { name: tag, slug: slugifyGroupName(tag) } : tag,
@@ -52,6 +56,8 @@ const hasTags = tagLinks.length > 0;
 const hasCategories = categories.length > 0;
 const hasSeries = series.length > 0;
 const hasGroups = hasCategories || hasSeries;
+// Only blog posts have tag pages and a useful word count.
+const isPost = showPageView;
 const isArchiveHeader = variant === 'archive';
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 const ui = getUiText(await getSiteConfig());
@@ -68,26 +74,30 @@ const wordCountLabel = ui.article.wordCount(wordCount);
     isArchiveHeader ? (
       <>
         <div class="archive-heading archive-header-main">
-          <p class="archive-kicker">{kicker}</p>
+          {kicker && <p class="archive-kicker">{kicker}</p>}
           <h1 class="archive-title" data-pagefind-meta="title">
             {title}
           </h1>
-          <div class="meta-line" aria-label={ui.article.metadata}>
-            {date && (
+          <div class="meta-line" data-pagefind-ignore aria-label={ui.article.metadata}>
+            {period && <span>{period}</span>}
+            {isPost && date && (
               <MetadataItem kind="date" separated={false}>
                 <FormattedDate date={date} />
               </MetadataItem>
             )}
-            <MetadataItem kind="words" separated={Boolean(date)}>
-              {wordCountLabel}
-            </MetadataItem>
-            <MetadataItem kind="reading">{readingTime}</MetadataItem>
+            {isPost && (
+              <MetadataItem kind="words" separated={Boolean(date)}>
+                {wordCountLabel}
+              </MetadataItem>
+            )}
+            {isPost && <MetadataItem kind="reading">{readingTime}</MetadataItem>}
             {showPageView && <PageView pathname={pathname} />}
-            {hasTags && (
+            {!isPost && hasTags && <span>{tagLinks.map((tag) => tag.name).join(', ')}</span>}
+            {isPost && hasTags && (
               <MetadataItem kind="tags" class="tag-list">
                 {tagLinks.map((tag) => (
                   <a class="tag" href={`${basePath}/tags/${tag.slug}/`}>
-                    #{tag.name}
+                    {tag.name}
                   </a>
                 ))}
               </MetadataItem>
@@ -134,24 +144,31 @@ const wordCountLabel = ui.article.wordCount(wordCount);
       </>
     ) : (
       <>
-        <h1 data-pagefind-meta="title">{title}</h1>
+        <h1 data-pagefind-meta="title" transition:name={transitionName}>
+          {title}
+        </h1>
+        {!isPost && description && <p class="standfirst">{description}</p>}
 
-        <div class="meta-line" aria-label={ui.article.metadata}>
-          {date && (
+        <div class="meta-line" data-pagefind-ignore aria-label={ui.article.metadata}>
+          {period && <span>{period}</span>}
+          {isPost && date && (
             <MetadataItem kind="date" separated={false}>
               <FormattedDate date={date} />
             </MetadataItem>
           )}
-          <MetadataItem kind="words" separated={Boolean(date)}>
-            {wordCountLabel}
-          </MetadataItem>
-          <MetadataItem kind="reading">{readingTime}</MetadataItem>
+          {isPost && (
+            <MetadataItem kind="words" separated={Boolean(date)}>
+              {wordCountLabel}
+            </MetadataItem>
+          )}
+          {isPost && <MetadataItem kind="reading">{readingTime}</MetadataItem>}
           {showPageView && <PageView pathname={pathname} />}
-          {hasTags && (
+          {!isPost && hasTags && <span>{tagLinks.map((tag) => tag.name).join(', ')}</span>}
+          {isPost && hasTags && (
             <MetadataItem kind="tags" class="tag-list">
               {tagLinks.map((tag) => (
                 <a class="tag" href={`${basePath}/tags/${tag.slug}/`}>
-                  #{tag.name}
+                  {tag.name}
                 </a>
               ))}
             </MetadataItem>
@@ -207,7 +224,7 @@ const wordCountLabel = ui.article.wordCount(wordCount);
     gap: 14px;
     width: 100%;
     max-width: var(--article-content-max, 720px);
-    margin-bottom: 34px;
+    margin-bottom: 48px;
   }
 
   .article-header-archive {
@@ -223,9 +240,10 @@ const wordCountLabel = ui.article.wordCount(wordCount);
     margin: 0;
     color: var(--paper-ink);
     font-family: var(--font-heading);
-    font-size: clamp(2.15rem, 4.8vw, 3.45rem);
+    font-size: clamp(2.6rem, 6.4vw, 5rem);
     font-weight: 400;
-    line-height: 1.08;
+    line-height: 1.02;
+    letter-spacing: -0.02em;
   }
 
   :global(.blog-content-ui) h1 {
@@ -240,23 +258,30 @@ const wordCountLabel = ui.article.wordCount(wordCount);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    row-gap: 6px;
+    gap: 6px 24px;
     color: var(--paper-ink-faint);
     font-family: var(--font-meta);
-    font-size: 0.84rem;
-    font-weight: 600;
+    font-size: 0.95rem;
+    font-weight: 500;
     line-height: 1.5;
   }
 
   :global(.tag-list) {
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 6px 18px;
+  }
+
+  .standfirst {
+    max-width: 40em;
+    margin: 8px 0;
+    color: var(--paper-ink-soft);
+    font-size: clamp(1.15rem, 1.8vw, 1.4rem);
+    line-height: 1.45;
   }
 
   .tag {
-    color: var(--paper-accent);
-    font-family: var(--font-meta);
-    font-weight: 700;
+    color: var(--paper-ink-soft);
+    font-weight: 500;
     text-decoration: none;
     transition: color 180ms ease;
   }
@@ -357,8 +382,7 @@ const wordCountLabel = ui.article.wordCount(wordCount);
     }
 
     h1 {
-      font-size: 2.08rem;
-      line-height: 1.1;
+      font-size: 2.6rem;
     }
 
     .article-hero-image,

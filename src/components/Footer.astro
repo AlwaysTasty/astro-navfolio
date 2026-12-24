@@ -1,52 +1,138 @@
 ---
-import Icon from './Icon.astro';
+import PresenceDock from './presence/PresenceDock.astro';
+import SpotifyNowPlaying from './presence/SpotifyNowPlaying.astro';
+import { profile } from '../data/profile';
 import { getSiteConfig } from '../data/site';
 
-const today = new Date();
-const { profile, site } = await getSiteConfig();
+const { site } = await getSiteConfig();
 ---
 
-<footer>
-  &copy; {today.getFullYear()}
-  {site.title}. {site.footerNote} ·
-  <a href="https://github.com/dodolalorc/astro-navfolio" target="_blank" rel="noreferrer">Source</a>
-  <div class="social-links">
-    <a href={profile.website} target="_blank" rel="noreferrer">
-      <span class="sr-only">Open website</span>
-      <Icon name="compass" size={18} />
-    </a>
-    <a href={profile.github} target="_blank" rel="noreferrer">
-      <span class="sr-only">Open GitHub profile</span>
-      <Icon name="github" size={18} />
-    </a>
-    <a href={`mailto:${profile.email}`}>
-      <span class="sr-only">Email</span>
-      <Icon name="mail" size={18} />
-    </a>
+<footer data-pagefind-ignore>
+  <div class="wrap contact" id="contact">
+    <h2 data-reveal="clip">Get in touch</h2>
+    <div class="contact-links" data-reveal>
+      <a class="email" href={`mailto:${profile.email}`}>{profile.email}</a>
+      <button type="button" data-copy-email={profile.email}>Copy email</button>
+      <ul>
+        <li><a class="text-link" href={profile.linkedin}>LinkedIn</a></li>
+        <li><a class="text-link" href={profile.github}>GitHub</a></li>
+        <li><a class="text-link" href={profile.resume}>Résumé</a></li>
+        <li><a class="text-link" href="/card">Save contact</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap base">
+    <p>
+      {`© ${new Date().getFullYear()} ${site.title}. ${site.footerNote}, `}<a
+        href="https://github.com/dodolalorc/astro-navfolio">source</a
+      >.
+    </p>
+    <div class="presence">
+      <SpotifyNowPlaying />
+      <PresenceDock />
+    </div>
   </div>
 </footer>
+
+<script>
+  document.addEventListener('click', async (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('[data-copy-email]');
+    if (!button) return;
+    try {
+      await navigator.clipboard.writeText(button.dataset.copyEmail!);
+      button.textContent = 'Copied';
+    } catch {
+      button.textContent = 'Copy failed';
+    }
+    setTimeout(() => (button.textContent = 'Copy email'), 1800);
+  });
+</script>
+
 <style>
   footer {
-    padding: 3em 1em 6em;
-    color: var(--paper-ink-faint);
-    font-size: 0.88rem;
-    text-align: center;
-  }
-  .social-links {
-    display: flex;
-    justify-content: center;
-    gap: 1em;
-    margin-top: 1em;
-  }
-  .social-links a {
-    display: inline-grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    text-decoration: none;
+    position: relative;
+    z-index: 1;
+    background: var(--band);
     color: var(--paper-ink-soft);
   }
-  .social-links a:hover {
-    color: var(--paper-accent);
+
+  .contact {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 32px;
+    padding-block: clamp(72px, 10vw, 136px) clamp(56px, 7vw, 96px);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: clamp(2.6rem, 6vw, 5rem);
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .email {
+    color: var(--paper-ink);
+    font-size: clamp(1.2rem, 2.4vw, 1.9rem);
+    text-decoration-color: var(--gold);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 8px;
+  }
+
+  button {
+    min-width: 116px;
+    min-height: 44px;
+    margin-left: 12px;
+    border: 1px solid var(--paper-line-strong);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--paper-ink);
+    font: 500 0.95rem var(--sans);
+    cursor: pointer;
+    transition: transform 160ms var(--ease);
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 28px;
+    margin: 28px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .base {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    min-height: 92px;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    font-size: 0.9rem;
+  }
+
+  .base p {
+    margin: 0;
+  }
+
+  .presence {
+    display: flex;
+    gap: 12px;
+  }
+
+  @media (max-width: 720px) {
+    /* Keeps the presence icons clear of the back-to-top button. */
+    .base {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .contact {
+      grid-template-columns: 1fr;
+    }
+
+    button {
+      display: block;
+      margin: 16px 0 0;
+    }
   }
 </style>

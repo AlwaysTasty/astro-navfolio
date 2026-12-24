@@ -34,6 +34,9 @@ The project is a fork of the **Navfolio** Astro template by dodolalorc.
 | What | File |
 |---|---|
 | Almost all site copy: title, homepage intro, profile, top nav, homepage nav cards, social links, "Recently" list, page headings, theme, fonts | `src/config/site.toml` |
+| Homepage profile, experience, recognition and investing text | `src/data/profile.ts` |
+| Headshot: drop in `headshot.jpg` (or .png/.webp) and it appears on the homepage | `src/assets/` |
+| Design tokens, type and shared motion styles | `src/styles/refresh.css` |
 | Schema for that file (check it before adding a field) | `src/content.config.ts` |
 | About page | `src/content/about.mdx` |
 | Projects page intro | `src/content/projects/index.mdx` |
@@ -46,7 +49,7 @@ The project is a fork of the **Navfolio** Astro template by dodolalorc.
 | Card content: name, headline, links (single source for the card and the vCard) | `src/data/card.ts` |
 | "Save contact" vCard endpoint | `src/pages/contact.vcf.ts` |
 | Shared layout (has a `head` slot for page-specific `<head>` content) | `src/layouts/BaseLayout.astro` |
-| UI font: Inter via `@fontsource/inter`; code font is Monaco | `src/styles/fonts.css` |
+| Fonts: Newsreader (headlines, `src/assets/fonts/`) and Hanken Grotesk (everything else); never Inter; code font is Monaco | `src/styles/refresh.css` |
 | Build/install commands and the `intro.huiwen.fyi` redirect | `vercel.json` |
 
 ## How the mobile intro card works (don't break it)
@@ -95,7 +98,6 @@ Also test desktop, which should never redirect.
 - Top nav is Home, Resume, Projects, About. Blog and Vibe are hidden because they're empty. A comment in `site.toml` shows how to re-add Blog.
 - About page rewritten.
 - Four projects written from the résumé: K-9 case logging app, distributed CV → ESP32 pipeline, ESP32 telemetry hardware, custom e-vehicle.
-- Inter font.
 - Mobile card, vCard and intro subdomain.
 - 404 page cleaned up.
 - `site.url` set correctly to `https://www.huiwen.fyi`.

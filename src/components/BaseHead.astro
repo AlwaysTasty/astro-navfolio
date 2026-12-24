@@ -2,9 +2,12 @@
 // Import the global.css file here so that it is included on
 // all pages through the use of the <BaseHead /> component.
 import '../styles/global.css';
+import '../styles/refresh.css';
+import displayFont from '../assets/fonts/newsreader-display.woff2?url';
 import type { ImageMetadata } from 'astro';
 import FallbackImage from '../assets/brand/og-image.png';
 import { getSiteConfig } from '../data/site';
+import { getCollection } from 'astro:content';
 import { ClientRouter } from 'astro:transitions';
 
 interface Props {
@@ -13,6 +16,9 @@ interface Props {
   image?: ImageMetadata | string;
 }
 
+// The research section stays out of search engines until the first post is published.
+const hasPosts = (await getCollection('blog', ({ data }) => !data.draft)).length > 0;
+const noindex = !hasPosts && /^\/(blog|tags)(\/|$)/.test(Astro.url.pathname);
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 const assetPath = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
@@ -96,6 +102,8 @@ html:root{--font-config-en:${enFamily};--font-config-code:${codeFamily};--font-c
 <!-- Global Metadata -->
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
+{noindex && <meta name="robots" content="noindex" />}
+<link rel="preload" href={displayFont} as="font" type="font/woff2" crossorigin />
 <style is:inline set:html={fontVariablesCss}></style>
 <ClientRouter />
 <script is:inline>
@@ -123,7 +131,7 @@ html:root{--font-config-en:${enFamily};--font-config-code:${codeFamily};--font-c
 
       root.dataset.theme = nextTheme;
       root.style.colorScheme = nextTheme;
-      themeMeta()?.setAttribute('content', nextTheme === 'dark' ? '#171b18' : '#fdfdf9');
+      themeMeta()?.setAttribute('content', nextTheme === 'dark' ? '#0b0f18' : '#ffffff');
       for (const button of document.querySelectorAll('[data-theme-toggle]')) {
         button.setAttribute('aria-label', toggleLabel);
         button.setAttribute('title', toggleLabel);
@@ -156,7 +164,31 @@ html:root{--font-config-en:${enFamily};--font-config-code:${codeFamily};--font-c
 
     document.addEventListener('click', (event) => {
       const toggle = event.target.closest?.('[data-theme-toggle]');
-      if (toggle) window.__navfolioTheme.toggle();
+      if (!toggle) return;
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!document.startViewTransition || still) {
+        window.__navfolioTheme.toggle();
+        return;
+      }
+      const box = toggle.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      root.classList.add('theme-change');
+      const change = document.startViewTransition(() => window.__navfolioTheme.toggle());
+      change.ready
+        .then(() =>
+          root.animate(
+            { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+            {
+              duration: 620,
+              easing: 'cubic-bezier(0.65, 0, 0.2, 1)',
+              pseudoElement: '::view-transition-new(root)',
+            },
+          ),
+        )
+        .catch(() => {});
+      change.finished.finally(() => root.classList.remove('theme-change'));
     });
 
     document.addEventListener('DOMContentLoaded', syncThemeControls, { once: true });
@@ -172,7 +204,7 @@ html:root{--font-config-en:${enFamily};--font-config-code:${codeFamily};--font-c
 <link rel="icon" type="image/png" sizes="16x16" href={assetPath('favicon-16x16.png')} />
 <link rel="apple-touch-icon" sizes="180x180" href={assetPath('apple-touch-icon.png')} />
 <link rel="manifest" href={assetPath('manifest.json')} />
-<meta name="theme-color" content="#fdfdf9" />
+<meta name="theme-color" content="#ffffff" />
 <link rel="sitemap" href="/sitemap-index.xml" />
 <link
   rel="alternate"

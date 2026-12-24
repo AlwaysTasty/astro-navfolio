@@ -2,6 +2,7 @@
 title: 'Distributed CV & Embedded Control'
 description: 'Two-PC real-time vision pipeline: a custom zero-copy UDP video receiver, TensorRT inference and a 4 Mbaud serial link to an ESP32 that acts as a USB device. Under 10 ms on the fast path.'
 date: '2026-05-01'
+period: 'October 2025 to May 2026'
 showHeroImage: false
 tags:
   - Computer Vision
@@ -15,22 +16,13 @@ sidebar:
   relatedPosts: false
 ---
 
+import PipelineDiagram from '../../components/PipelineDiagram.astro';
+
 A closed-loop control system built under a strict latency budget, from October 2025 to May 2026. One PC produces video, a second PC analyses it, and an ESP32 microcontroller sends the resulting commands back to the first PC as if it were a physical USB device.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  A[PC 1: video source] -->|"UDP over dedicated Ethernet"| B[PC 2: zero-copy receiver]
-  B --> C[Centre crop]
-  C --> D[YOLOv8 + TensorRT]
-  C --> E[HSV colour path]
-  D --> F[Tracker]
-  E --> F
-  F --> G[Trajectory generator]
-  G -->|"4 Mbaud serial"| H[ESP32 USB device]
-  H -->|"USB"| A
-```
+<PipelineDiagram />
 
 ## Measured results
 

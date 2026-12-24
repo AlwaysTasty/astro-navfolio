@@ -2,6 +2,7 @@
 title: 'ESP32 PC Telemetry Display'
 description: 'A touchscreen desk display for live PC statistics, built from an ESP32-S2 board with a custom-matched screen, wireless module and 3D-printed case, plus a Python background service.'
 date: '2025-07-01'
+period: 'March to July 2025'
 showHeroImage: false
 tags:
   - ESP32

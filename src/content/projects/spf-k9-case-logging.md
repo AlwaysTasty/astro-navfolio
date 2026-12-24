@@ -2,6 +2,7 @@
 title: 'K-9 Unit Operations App'
 description: 'Full-stack Vue.js and Firebase web app, with a serverless Telegram bot, that replaced manual case logging and reporting for my base in the Singapore Police Force K-9 Unit.'
 date: '2026-07-01'
+period: 'April 2025 to July 2026'
 showHeroImage: false
 tags:
   - Vue.js

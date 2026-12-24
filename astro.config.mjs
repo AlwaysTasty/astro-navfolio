@@ -58,6 +58,11 @@ const resolvedSite =
   normalizeSiteUrl(configuredSiteUrl) ||
   'https://example.com';
 
+// The research section joins the sitemap once a post without a leading underscore exists.
+const hasPosts = fs
+  .readdirSync(new URL('./src/content/blog', import.meta.url))
+  .some((name) => /^[^_].*\.mdx?$/.test(name));
+
 const resolvedBase =
   customBase || (isGitHubActions && isProjectPage && repositoryName ? `/${repositoryName}` : '/');
 
@@ -65,6 +70,7 @@ const resolvedBase =
 export default defineConfig({
   site: resolvedSite,
   base: resolvedBase,
+  redirects: { '/cv': '/Resume.pdf' },
   markdown: {
     remarkPlugins: astroPluginConfig.remarkPlugins,
     rehypePlugins: astroPluginConfig.rehypePlugins,
@@ -72,7 +78,13 @@ export default defineConfig({
   integrations: [
     ...astroPluginConfig.integrations,
     mdx(),
-    sitemap({ filter: (page) => !new URL(page).pathname.startsWith('/files') }),
+    sitemap({
+      filter: (page) => {
+        const { pathname } = new URL(page);
+        if (pathname.startsWith('/files')) return false;
+        return hasPosts || !/^\/(blog|tags)(\/|$)/.test(pathname);
+      },
+    }),
   ],
 
   vite: {

@@ -1,9 +1,7 @@
 ---
 import BaseHead from '../components/BaseHead.astro';
 import BlogTopNav from '../components/blog/BlogTopNav.astro';
-import FullFontWarmup from '../components/FullFontWarmup.astro';
 import Footer from '../components/Footer.astro';
-import PresenceDock from '../components/presence/PresenceDock.astro';
 import ScrollToTopButton from '../components/ScrollToTopButton.astro';
 import { getSiteConfig } from '../data/site';
 import { getHtmlLang } from '../utils/ui-text';
@@ -30,7 +28,9 @@ const htmlLang = getHtmlLang(siteConfig);
     <slot />
     <Footer />
     <ScrollToTopButton />
-    <PresenceDock />
-    <FullFontWarmup />
   </body>
 </html>
+
+<script>
+  import '../scripts/motion';
+</script>

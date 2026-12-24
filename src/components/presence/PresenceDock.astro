@@ -1,9 +1,6 @@
 ---
-// Floating Discord ball (bottom left). Hover, focus or tap shows status and rich presence.
-import SpotifyNowPlaying from './SpotifyNowPlaying.astro';
+// Discord ball in the footer. Hover, focus or tap shows status and rich presence.
 ---
-
-<SpotifyNowPlaying variant="dock" />
 
 <div class="presence-dock" data-presence-dock hidden>
   <button
@@ -90,10 +87,7 @@ import SpotifyNowPlaying from './SpotifyNowPlaying.astro';
 
 <style>
   .presence-dock {
-    position: fixed;
-    bottom: 20px;
-    left: 20px;
-    z-index: 40;
+    position: relative;
   }
 
   .presence-dock[hidden] {
@@ -145,8 +139,8 @@ import SpotifyNowPlaying from './SpotifyNowPlaying.astro';
 
   .presence-card {
     position: absolute;
-    bottom: 0;
-    left: calc(100% + 10px);
+    right: 0;
+    bottom: calc(100% + 10px);
     display: grid;
     gap: 2px;
     width: max-content;
@@ -155,13 +149,13 @@ import SpotifyNowPlaying from './SpotifyNowPlaying.astro';
     border: 1px solid var(--paper-line);
     border-radius: 8px;
     background: var(--paper-nav);
-    box-shadow: var(--paper-shadow);
+    box-shadow: var(--paper-shadow-lift);
     color: var(--paper-ink-soft);
     font-size: 0.8rem;
     line-height: 1.35;
     opacity: 0;
     pointer-events: none;
-    transform: translateX(-4px);
+    transform: translateY(4px);
     transition:
       opacity 160ms ease,
       transform 160ms ease;
@@ -180,7 +174,7 @@ import SpotifyNowPlaying from './SpotifyNowPlaying.astro';
   .presence-dock:focus-within .presence-card,
   .presence-dock[data-open='true'] .presence-card {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0);
   }
 
   @media (prefers-reduced-motion: reduce) {

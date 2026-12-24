@@ -1,0 +1,396 @@
+---
+// Scroll turns the desk display and swipes through its real screens.
+// Without WebGL or JavaScript, or under reduced motion, a flat version stands in.
+import { Image } from 'astro:assets';
+import clock from '../../assets/display/clock.webp';
+import media from '../../assets/display/media.webp';
+import overview from '../../assets/display/overview.webp';
+
+// `page` is the screen's place on the device, so the swipe goes the way it really does.
+const screens = [
+  {
+    src: clock,
+    page: 1,
+    alt: 'Clock screen: time, weather, SGX and NYSE opening hours, S&P 500 and STI',
+    title: 'Markets',
+    text: 'SGX and NYSE hours, the S&P 500 and the STI beside the clock.',
+  },
+  {
+    src: overview,
+    page: 0,
+    alt: 'Overview screen: processor, graphics, memory, disk and network readings',
+    title: 'The computer',
+    text: 'Processor, graphics, memory and network readings, sent over one USB cable.',
+  },
+  {
+    src: media,
+    page: 2,
+    alt: 'Media screen: cover art, track title and playback buttons',
+    title: 'Music',
+    text: 'The current track, with buttons that control the PC.',
+  },
+];
+const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.src);
+---
+
+<section class="showcase" data-showcase aria-labelledby="display-title">
+  <div class="stage">
+    <div class="wrap grid">
+      <div class="copy">
+        <h2 id="display-title">A desk display I built from parts</h2>
+        <ol>
+          {
+            screens.map((s, i) => (
+              <li data-step={i} data-page={s.page} data-active={i === 0 ? 'true' : undefined}>
+                <button type="button" aria-pressed={i === 0 ? 'true' : 'false'}>
+                  {s.title}
+                </button>
+                <p>{s.text}</p>
+              </li>
+            ))
+          }
+        </ol>
+        <a class="text-link" href="/projects/esp32-telemetry-hardware/">How I built it</a>
+      </div>
+
+      <figure>
+        <div class="view">
+          <div class="flat">
+            {
+              screens.map((s, i) => (
+                <Image
+                  src={s.src}
+                  alt={s.alt}
+                  widths={[480, 960]}
+                  sizes="(max-width: 860px) 90vw, 620px"
+                  quality={90}
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                  data-screen={i}
+                  data-active={i === 0 ? 'true' : undefined}
+                />
+              ))
+            }
+          </div>
+          <canvas data-screens={JSON.stringify(onDevice)} aria-hidden="true"></canvas>
+        </div>
+        <figcaption>
+          Screens drawn by the display’s own firmware, with sample data. The case is a simplified
+          model.<span class="hint"> Drag to turn it.</span>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<script>
+  import type { DisplayScene } from '../../scripts/display-scene';
+
+  let cleanup: (() => void) | undefined;
+
+  const setup = () => {
+    cleanup?.();
+    cleanup = undefined;
+    const section = document.querySelector<HTMLElement>('[data-showcase]');
+    if (!section) return;
+
+    const canvas = section.querySelector('canvas')!;
+    const steps = [...section.querySelectorAll<HTMLElement>('[data-step]')];
+    const flats = [...section.querySelectorAll<HTMLElement>('[data-screen]')];
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const abort = new AbortController();
+    const { signal } = abort;
+    let scene: DisplayScene | undefined;
+    let gone = false;
+    let active = 0;
+
+    const activate = (index: number) => {
+      if (index === active) return;
+      active = index;
+      for (const list of [steps, flats]) {
+        list.forEach((el, i) => el.toggleAttribute('data-active', i === index));
+      }
+      steps.forEach((el, i) =>
+        el.querySelector('button')!.setAttribute('aria-pressed', String(i === index)),
+      );
+    };
+
+    const progress = () => {
+      const box = section.getBoundingClientRect();
+      const room = box.height - innerHeight;
+      return room > 0 ? Math.min(Math.max(-box.top / room, 0), 1) : 0;
+    };
+
+    const update = () => {
+      const p = progress();
+      const index = Math.min(Math.floor(p * steps.length), steps.length - 1);
+      activate(index);
+      scene?.set(p, Number(steps[index].dataset.page));
+    };
+
+    steps.forEach((step, i) =>
+      step.querySelector('button')!.addEventListener(
+        'click',
+        () => {
+          if (!section.classList.contains('is-3d')) return activate(i);
+          const box = section.getBoundingClientRect();
+          const room = box.height - innerHeight;
+          scrollTo({
+            top: scrollY + box.top + (room * (i + 0.5)) / steps.length,
+            behavior: 'smooth',
+          });
+        },
+        { signal },
+      ),
+    );
+
+    const near = new IntersectionObserver(
+      async ([entry]) => {
+        if (!entry.isIntersecting) return;
+        near.disconnect();
+        // Let the headline finish first: starting WebGL briefly holds up the page.
+        await new Promise((done) => setTimeout(done, Math.max(0, 1200 - performance.now())));
+        if (gone) return;
+        try {
+          const { createDisplay } = await import('../../scripts/display-scene');
+          const made = await createDisplay(
+            canvas,
+            JSON.parse(canvas.dataset.screens!),
+            Number(steps[0].dataset.page),
+          );
+          if (gone) return made.dispose();
+          scene = made;
+          section.classList.add('is-ready');
+          update();
+        } catch {
+          // No WebGL: go back to the flat version with working buttons.
+          section.classList.remove('is-3d');
+        }
+      },
+      { rootMargin: '60% 0px' },
+    );
+
+    if (!still) {
+      section.classList.add('is-3d');
+      near.observe(section);
+      addEventListener('scroll', update, { passive: true, signal });
+      update();
+    }
+
+    cleanup = () => {
+      gone = true;
+      abort.abort();
+      near.disconnect();
+      scene?.dispose();
+    };
+  };
+
+  document.addEventListener('astro:page-load', setup);
+  document.addEventListener('astro:before-swap', () => {
+    cleanup?.();
+    cleanup = undefined;
+  });
+</script>
+
+<style>
+  .showcase {
+    background: var(--band);
+  }
+
+  .showcase.is-3d {
+    height: 280vh;
+  }
+
+  .stage {
+    display: grid;
+    align-items: center;
+    padding-block: 72px;
+  }
+
+  .is-3d .stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    padding-block: 24px;
+    overflow: hidden;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: clamp(24px, 4vw, 72px);
+    align-items: center;
+  }
+
+  h2 {
+    margin: 0 0 clamp(20px, 4vh, 44px);
+    font-size: clamp(2.1rem, 3.7vw, 3.5rem);
+    line-height: 1.06;
+    letter-spacing: -0.015em;
+  }
+
+  ol {
+    display: grid;
+    margin: 0 0 clamp(12px, 2vh, 24px);
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    padding-left: 18px;
+    border-left: 2px solid var(--paper-line);
+    transition: border-color 300ms ease;
+  }
+
+  li[data-active] {
+    border-color: var(--gold);
+  }
+
+  li button {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--paper-ink-faint);
+    font: 600 1.05rem var(--sans);
+    cursor: pointer;
+    transition: color 300ms ease;
+  }
+
+  li[data-active] button,
+  li button:hover {
+    color: var(--paper-ink);
+  }
+
+  li p {
+    display: grid;
+    margin: 0;
+    color: var(--paper-ink-soft);
+  }
+
+  .is-3d li p {
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition:
+      max-height 420ms var(--ease),
+      opacity 300ms ease;
+  }
+
+  .is-3d li[data-active] p {
+    max-height: 8em;
+    padding-bottom: 12px;
+    opacity: 1;
+  }
+
+  figure {
+    min-width: 0;
+    margin: 0;
+  }
+
+  .view {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: min(66vh, 620px);
+  }
+
+  .flat {
+    display: grid;
+    width: min(86%, 620px);
+    padding: 3.2%;
+    border-radius: 14px;
+    background: #0a0c12;
+    box-shadow: var(--paper-shadow-lift);
+    transition: opacity 400ms ease;
+  }
+
+  .flat img {
+    grid-area: 1 / 1;
+    display: block;
+    width: 100%;
+    border-radius: 0;
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+
+  .flat img[data-active] {
+    opacity: 1;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    pointer-events: none;
+    touch-action: pan-y;
+    transition: opacity 500ms ease;
+  }
+
+  .is-ready.is-3d canvas {
+    opacity: 1;
+    cursor: grab;
+    pointer-events: auto;
+  }
+
+  .is-ready.is-3d canvas:active {
+    cursor: grabbing;
+  }
+
+  .is-ready.is-3d .flat {
+    opacity: 0;
+  }
+
+  figcaption {
+    max-width: 58ch;
+    margin-inline: auto;
+    color: var(--paper-ink-faint);
+    font-size: 0.88rem;
+    text-align: center;
+  }
+
+  .hint {
+    display: none;
+  }
+
+  .is-ready .hint {
+    display: inline;
+  }
+
+  @media (max-width: 860px) and (orientation: portrait) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    figure {
+      order: -1;
+    }
+
+    .view {
+      height: 38svh;
+    }
+
+    .is-3d li p {
+      font-size: 1rem;
+    }
+  }
+
+  @media (max-height: 500px) {
+    h2 {
+      margin-bottom: 8px;
+      font-size: 1.6rem;
+    }
+
+    .view {
+      height: 72vh;
+    }
+
+    .is-3d li p,
+    figcaption {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,188 @@
+---
+// The computer-vision pipeline as plain HTML, so it stacks and stays readable on phones.
+---
+
+<figure class="pipeline" data-reveal>
+  <ol>
+    <li class="machine">
+      <h3>PC 1</h3>
+      <p>Video source</p>
+      <span class="link"><b>UDP</b> over dedicated Ethernet</span>
+    </li>
+    <li class="machine wide">
+      <h3>PC 2</h3>
+      <p>Zero-copy receiver, then centre crop</p>
+      <div class="paths">
+        <p>YOLOv8 with TensorRT <b>60 FPS</b></p>
+        <p>HSV colour path <b>up to 240 FPS</b></p>
+      </div>
+      <p>Tracker, then trajectory generator</p>
+      <span class="link"><b>4 Mbaud</b> serial</span>
+    </li>
+    <li class="machine">
+      <h3>ESP32</h3>
+      <p>USB device</p>
+    </li>
+  </ol>
+  <figcaption>The ESP32 reports back to PC 1 over USB, which closes the loop.</figcaption>
+</figure>
+
+<style>
+  .pipeline {
+    margin: 32px 0;
+  }
+
+  ol {
+    display: grid;
+    grid-template-columns: 1fr 2fr 1fr;
+    gap: 132px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .machine {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    min-width: 0;
+    margin: 0;
+    padding: 24px;
+    border: 1px solid var(--paper-line-strong);
+    border-radius: 4px;
+    background: var(--paper-bg);
+  }
+
+  h3 {
+    margin: 0 !important;
+    font-family: var(--serif);
+    font-size: 1.6rem !important;
+    line-height: 1.1;
+  }
+
+  p {
+    margin: 0 !important;
+    color: var(--paper-ink-soft);
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .paths {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .paths p {
+    padding: 12px;
+    background: var(--band);
+    color: var(--paper-ink);
+  }
+
+  .paths b {
+    display: block;
+    font-weight: 600;
+  }
+
+  .link {
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    width: 132px;
+    padding: 0 12px 10px;
+    color: var(--paper-ink-soft);
+    font-size: 0.86rem;
+    line-height: 1.25;
+    text-align: center;
+    transform: translateY(-100%);
+  }
+
+  .link b {
+    color: var(--paper-ink);
+    font-weight: 600;
+  }
+
+  .link::before {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: var(--gold);
+    content: '';
+    transform-origin: 0 50%;
+  }
+
+  .link::after {
+    position: absolute;
+    right: 0;
+    bottom: -3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--gold);
+    content: '';
+  }
+
+  /* The links draw themselves once, in the order the data travels. */
+  .pipeline.will-reveal .link::before {
+    transform: scaleX(0);
+  }
+
+  .pipeline.is-in .link::before {
+    transform: none;
+    transition: transform 700ms var(--ease) 500ms;
+  }
+
+  .pipeline.is-in .wide .link::before {
+    transition-delay: 1100ms;
+  }
+
+  figcaption {
+    margin-top: 16px;
+    color: var(--paper-ink-faint);
+    font-size: 0.92rem;
+  }
+
+  @media (max-width: 900px) {
+    ol {
+      grid-template-columns: 1fr;
+      gap: 64px;
+    }
+
+    .link {
+      top: 100%;
+      left: 24px;
+      display: flex;
+      align-items: center;
+      gap: 0.3em;
+      width: auto;
+      height: 64px;
+      padding: 0 0 0 16px;
+      transform: none;
+    }
+
+    .link::before {
+      right: auto;
+      width: 1px;
+      height: auto;
+      top: 0;
+      transform-origin: 50% 0;
+    }
+
+    .pipeline.will-reveal .link::before {
+      transform: scaleY(0);
+    }
+
+    .pipeline.is-in .link::before {
+      transform: none;
+    }
+
+    .link::after {
+      right: auto;
+      left: -3px;
+    }
+  }
+</style>

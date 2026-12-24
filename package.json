@@ -29,7 +29,7 @@
     "@astrojs/sitemap": "^3.7.3",
     "@expressive-code/plugin-collapsible-sections": "^0.44.0",
     "@expressive-code/plugin-line-numbers": "^0.44.0",
-    "@fontsource/inter": "^5.3.0",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@navfolio/pages": "github:navfolio/pages",
     "@navfolio/plugin-markdown": "github:navfolio/plugin-markdown",
     "@tailwindcss/vite": "^4.3.2",
@@ -43,10 +43,12 @@
     "mermaid": "^11.16.0",
     "sharp": "^0.35.3",
     "smol-toml": "^1.7.0",
-    "tailwindcss": "^4.3.2"
+    "tailwindcss": "^4.3.2",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@astrojs/compiler": "^4.0.0",
+    "@types/three": "^0.188.0",
     "@typescript-eslint/parser": "^8.62.1",
     "eslint-plugin-deprecation": "^3.0.0",
     "husky": "^9.1.7",

@@ -6,8 +6,8 @@ import { ArrowUp } from 'lucide-astro';
 <button
   class="scroll-top-button"
   type="button"
-  aria-label="返回顶部"
-  title="返回顶部"
+  aria-label="Back to top"
+  title="Back to top"
   data-scroll-top-button
 >
   <ArrowUp size={18} stroke-width={2} aria-hidden="true" focusable="false" />
@@ -97,11 +97,11 @@ import { ArrowUp } from 'lucide-astro';
     z-index: 45;
     display: inline-grid;
     place-items: center;
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     padding: 0;
     border: 1px solid var(--paper-line);
-    border-radius: 8px;
+    border-radius: 4px;
     background: var(--paper-nav);
     color: var(--paper-ink-soft);
     box-shadow: var(--paper-shadow);
@@ -139,9 +139,6 @@ import { ArrowUp } from 'lucide-astro';
     .scroll-top-button {
       right: max(14px, env(safe-area-inset-right));
       bottom: max(14px, env(safe-area-inset-bottom));
-      width: 40px;
-      height: 40px;
-      border-radius: 7px;
     }
   }
 

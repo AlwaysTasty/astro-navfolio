@@ -1,14 +1,9 @@
 ---
 // Spinning record for my current or last-played Spotify track (from /api/spotify).
-// "nav" sits in the top bar on wide screens; "dock" sits above the Discord ball on narrow ones.
-interface Props {
-  variant: 'nav' | 'dock';
-}
-
-const { variant } = Astro.props;
+// Sits in the footer beside the Discord ball.
 ---
 
-<div class="spotify-wrap" data-spotify-wrap data-variant={variant} hidden>
+<div class="spotify-wrap" data-spotify-wrap hidden>
   <button
     class="spotify-disc"
     type="button"
@@ -91,12 +86,11 @@ const { variant } = Astro.props;
     position: relative;
   }
 
-  .blog-top-nav .nav-actions .spotify-wrap button.spotify-disc,
   .spotify-wrap button.spotify-disc {
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -155,10 +149,10 @@ const { variant } = Astro.props;
     max-width: min(280px, calc(100vw - 96px));
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
     padding: 9px 13px;
     border: 1px solid var(--paper-line);
-    border-radius: 14px;
+    border-radius: 8px;
     background: var(--paper-bg);
     box-shadow: var(--paper-shadow-lift);
     color: var(--paper-ink);
@@ -187,49 +181,15 @@ const { variant } = Astro.props;
     }
   }
 
-  /* Top bar: box drops below the record, right-aligned to it. */
-  .spotify-wrap[data-variant='nav'] .spotify-box {
-    top: calc(100% + 14px);
+  .spotify-box {
     right: 0;
-    transform: translateY(-4px);
+    bottom: calc(100% + 10px);
+    transform: translateY(4px);
   }
 
-  .spotify-wrap[data-variant='nav'][data-open='true'] .spotify-box,
-  .spotify-wrap[data-variant='nav']:hover .spotify-box {
+  .spotify-wrap[data-open='true'] .spotify-box,
+  .spotify-wrap:hover .spotify-box {
     transform: translateY(0);
-  }
-
-  /* Narrow screens: record floats above the Discord ball, box opens to its right. */
-  .spotify-wrap[data-variant='dock'] {
-    position: fixed;
-    bottom: 72px;
-    left: 23px;
-    z-index: 40;
-  }
-
-  .spotify-wrap[data-variant='dock'] .spotify-record {
-    width: 50px;
-    height: 50px;
-  }
-
-  .spotify-wrap[data-variant='dock'] .spotify-box {
-    bottom: 0;
-    white-space: normal;
-    left: calc(100% + 8px);
-  }
-
-  .spotify-wrap[data-variant='nav']:not([hidden]) {
-    display: none;
-  }
-
-  @media (min-width: 960px) {
-    .spotify-wrap[data-variant='nav']:not([hidden]) {
-      display: block;
-    }
-
-    .spotify-wrap[data-variant='dock'] {
-      display: none;
-    }
   }
 
   @keyframes spotify-spin {

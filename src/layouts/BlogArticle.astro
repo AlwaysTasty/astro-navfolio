@@ -3,7 +3,6 @@ import { type CollectionEntry, getCollection } from 'astro:content';
 import ArticleHeader from '../components/article/ArticleHeader.astro';
 import BlogTopNav from '../components/blog/BlogTopNav.astro';
 import RelatedPosts from '../components/blog/RelatedPosts.astro';
-import PresenceDock from '../components/presence/PresenceDock.astro';
 import Footer from '../components/Footer.astro';
 import ScrollToTopButton from '../components/ScrollToTopButton.astro';
 import TableOfContents from '../components/blog/TableOfContents.astro';
@@ -142,7 +141,7 @@ const hasSidebar = shouldRenderSidebar && hasToc;
 <!doctype html>
 <html lang={ui.locale} data-palette={palette}>
   <head>
-    <BaseHead title={title} description={description} />
+    <BaseHead title={`${title} · ${siteConfig.site.title}`} description={description} />
     {
       comments.provider === 'waline' && comments.enabled && (
         <link rel="stylesheet" href="https://unpkg.com/@waline/client@v3/dist/waline.css" />
@@ -172,6 +171,8 @@ const hasSidebar = shouldRenderSidebar && hasToc;
             note={props.headerNote}
             pathname={Astro.url.pathname}
             showPageView={isBlogPost}
+            period={(post.data as { period?: string }).period}
+            transitionName={post.collection === 'projects' ? `title-${post.id}` : undefined}
           />
 
           {
@@ -231,11 +232,14 @@ const hasSidebar = shouldRenderSidebar && hasToc;
     </main>
     <Footer />
     <ScrollToTopButton />
-    <PresenceDock />
     <ZoomableImage />
     <MermaidRenderer />
   </body>
 </html>
+
+<script>
+  import '../scripts/motion';
+</script>
 
 <style>
   :global(html) {
@@ -294,6 +298,10 @@ const hasSidebar = shouldRenderSidebar && hasToc;
 
   .blog-layout-centered .article-card {
     --article-content-max: 100%;
+  }
+
+  .blog-layout-centered .article-content > :global(:is(p, ul, ol, h2, h3, blockquote)) {
+    max-width: 44em;
   }
 
   .blog-layout-centered .article-content {
@@ -420,8 +428,9 @@ const hasSidebar = shouldRenderSidebar && hasToc;
 
   .article-content :global(a) {
     color: var(--paper-accent);
-    font-weight: 700;
-    text-decoration-color: rgba(102, 125, 109, 0.32);
+    font-weight: 550;
+    text-decoration-color: var(--gold);
+    text-decoration-thickness: 1px;
     text-underline-offset: 4px;
   }
 

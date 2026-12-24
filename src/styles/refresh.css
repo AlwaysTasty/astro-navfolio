@@ -1,0 +1,218 @@
+/*
+  The site's own look, loaded after the template's global.css.
+  Newsreader (SIL OFL) for headlines, Hanken Grotesk (SIL OFL) for everything else.
+*/
+@import '@fontsource-variable/hanken-grotesk/wght.css';
+
+@font-face {
+  font-family: 'Newsreader Display';
+  src: url('../assets/fonts/newsreader-display.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* Same width as Newsreader Display, so the swap doesn't move the page. */
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Georgia'), local('Times New Roman');
+  size-adjust: 92%;
+  ascent-override: 80%;
+  descent-override: 29%;
+}
+
+:root[data-palette] {
+  --serif: 'Newsreader Display', 'Newsreader Fallback', Georgia, serif;
+  --sans: 'Hanken Grotesk Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: var(--sans);
+  --font-mono: var(--sans);
+  --font-display: var(--serif);
+  --font-note: var(--sans);
+  --font-article: var(--sans);
+  --font-heading: var(--serif);
+  --font-page-heading: var(--serif);
+  --font-meta: var(--sans);
+  --font-ui-label: var(--sans);
+  --font-ui-cjk: var(--sans);
+  --font-serif-cn: var(--sans);
+  --font-code: var(--font-config-code), ui-monospace, Consolas, monospace;
+
+  --paper-bg: #ffffff;
+  --paper-bg-deep: #eef0f4;
+  --paper-page-bg: #ffffff;
+  --paper-detail-bg: #ffffff;
+  --paper-surface: #ffffff;
+  --paper-surface-muted: #f4f5f8;
+  --paper-surface-rgb: 255, 255, 255;
+  --paper-line: rgba(14, 21, 37, 0.12);
+  --paper-line-strong: rgba(14, 21, 37, 0.26);
+  --paper-ink: #0e1525;
+  --paper-ink-soft: #465064;
+  --paper-ink-faint: #626c80;
+  --paper-control: transparent;
+  --paper-control-hover: #eef0f4;
+  --paper-nav: #ffffff;
+  --paper-accent: #76591c;
+  --paper-accent-soft: #f3eee2;
+  --paper-rule: transparent;
+  --accent: #76591c;
+  --gold: #b48a35;
+  --band: #eef0f4;
+  --black: 14, 21, 37;
+  --gray-dark: 14, 21, 37;
+  --paper-shadow: none;
+  --paper-shadow-lift: 0 18px 50px rgba(14, 21, 37, 0.14);
+
+  --page: 1240px;
+  --gutter: clamp(20px, 4.5vw, 64px);
+  --layout-shell-width: 1000px;
+  --layout-page-gutter: var(--gutter);
+  --layout-page-top: clamp(120px, 16vh, 176px);
+  --layout-page-bottom: 112px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root[data-palette][data-theme='dark'] {
+  --paper-bg: #0b0f18;
+  --paper-bg-deep: #121826;
+  --paper-page-bg: #0b0f18;
+  --paper-detail-bg: #0b0f18;
+  --paper-surface: #0b0f18;
+  --paper-surface-muted: #121826;
+  --paper-surface-rgb: 11, 15, 24;
+  --paper-line: rgba(233, 237, 246, 0.15);
+  --paper-line-strong: rgba(233, 237, 246, 0.32);
+  --paper-ink: #e9edf6;
+  --paper-ink-soft: #b0b9ca;
+  --paper-ink-faint: #929cb0;
+  --paper-control: transparent;
+  --paper-control-hover: #1a2132;
+  --paper-nav: #0b0f18;
+  --paper-accent: #d9bb7c;
+  --paper-accent-soft: #2a2415;
+  --accent: #d9bb7c;
+  --gold: #d0a955;
+  --band: #121826;
+  --black: 233, 237, 246;
+  --gray-dark: 233, 237, 246;
+  --paper-shadow-lift: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+
+body {
+  font-size: 17px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+body::before,
+.blog-background::before {
+  content: none !important;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--paper-accent);
+  outline-offset: 4px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--gold) 34%, transparent);
+}
+
+button:active,
+.button:active {
+  transform: scale(0.97);
+}
+
+/* Shared bits */
+.wrap {
+  width: min(100%, var(--page));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 4px;
+  background: var(--paper-ink);
+  color: var(--paper-bg);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 180ms ease,
+    transform 160ms var(--ease);
+}
+
+.text-link {
+  display: inline-block;
+  padding-block: 10px;
+  color: var(--paper-ink);
+  font-weight: 550;
+  text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) 0 calc(100% - 9px) / 100% 1px no-repeat;
+  transition: background-size 420ms var(--ease);
+}
+
+@media (hover: hover) {
+  .button:hover {
+    background: color-mix(in srgb, var(--paper-ink) 84%, var(--gold));
+    color: var(--paper-bg);
+  }
+
+  .text-link:hover {
+    color: var(--paper-ink);
+    background-size: 0 1px;
+    background-position: 100% calc(100% - 9px);
+  }
+}
+
+/* One-time reveals. motion.ts adds .will-reveal only to things still below the screen. */
+@media (prefers-reduced-motion: no-preference) {
+  .will-reveal {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+
+  .will-reveal[data-reveal='clip'] {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 100% 0);
+  }
+
+  .will-reveal.is-in {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(-10% -10% -20% -10%);
+    transition:
+      opacity 800ms var(--ease),
+      transform 900ms var(--ease),
+      clip-path 1000ms var(--ease);
+    transition-delay: var(--delay, 0ms);
+  }
+
+  .will-reveal[data-reveal='clip'].is-in {
+    clip-path: inset(0 0 -20% 0);
+  }
+}
+
+/* Theme change: the new theme opens as a circle from the button that was pressed. */
+html.theme-change::view-transition-old(root),
+html.theme-change::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Page headings: supporting text lines up with the content below it. */
+.archive-header-shared .archive-copy,
+.archive-header-shared .archive-subtitle {
+  margin-inline: 0;
+  text-align: left;
+}

@@ -5,7 +5,7 @@ pageTitle = "Wang Huiwen"
 pageDescription = "Computing & Finance undergraduate at NTU focused on fundamental equity research, small-cap biotech, and building software and hardware systems."
 url = "https://www.huiwen.fyi"
 repository = "https://github.com/AlwaysTasty/astro-navfolio"
-footerNote = "Original Template by dodolalorc"
+footerNote = "Original template by dodolalorc"
 
 [config.theme]
 # 可用色盘：
@@ -16,7 +16,7 @@ lang = "en"
 
 [config.fonts]
 # 英文与代码感 UI 字体
-en = "Inter"
+en = "Hanken Grotesk Variable"
 code = "Monaco"
 # 模板内可直接选择：ChillRoundM、LXGW WenKai
 # 中文阅读字体
@@ -73,9 +73,9 @@ note = "There's nothing here yet"
 
 [config.pages.projects]
 title = "Projects"
-kicker = "Project shelf"
-subtitle = "Things I've built and worked on"
-note = "Software, hardware and finance projects."
+kicker = ""
+subtitle = "Web software, computer vision, embedded hardware and an electric vehicle."
+note = ""
 
 [config.pages.vibe]
 title = "vibe"
@@ -121,14 +121,6 @@ website = "https://www.huiwen.fyi"
 github = "https://github.com/alwaystasty"
 avatar = "/images/ndd_coke.jpg"
 
-[[config.topNav.links]]
-label = "Home"
-href = "/"
-
-[[config.topNav.links]]
-label = "Resume"
-href = "/Resume.pdf"
-
 # Blog is hidden until the first post is published; re-add { label = "Blog", href = "/blog" } then.
 [[config.topNav.links]]
 label = "Projects"
@@ -137,6 +129,10 @@ module = "projects"
 [[config.topNav.links]]
 label = "About"
 href = "/about"
+
+[[config.topNav.links]]
+label = "Résumé"
+href = "/Resume.pdf"
 
 [config.home]
 
