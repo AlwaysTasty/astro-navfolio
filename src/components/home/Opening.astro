@@ -124,6 +124,9 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
     const steps = [...section.querySelectorAll<HTMLElement>('[data-step]')];
     const flats = [...section.querySelectorAll<HTMLElement>('[data-screen]')];
     const footer = document.querySelector<HTMLElement>('body > footer');
+    // The surface keeps below the introduction and, at the end, between the projects and footer.
+    const introEnd = hero.querySelector('.actions') ?? hero;
+    const projectsEnd = document.querySelector('.project:last-of-type');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const abort = new AbortController();
     const { signal } = abort;
@@ -168,7 +171,6 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
     const isDay = () => (window.__navfolioTheme?.isDark() === false ? 1 : 0);
     const now = {
       p: goal.p,
-      end: 0,
       page: Number(steps[0].dataset.page),
       field: 0,
       // The entrance plays only when the visitor starts at the top.
@@ -182,9 +184,8 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
       const ease = (from: number, to: number, speed: number) =>
         Math.abs(to - from) < 0.0004 ? to : from + (to - from) * (1 - Math.exp(-speed * dt));
       now.p = ease(now.p, goal.p, 8);
-      now.end = ease(now.end, goal.end, 6);
       now.field = ease(now.field, innerHeight < 500 ? 0.5 : 1, 4);
-      now.intro = Math.min(now.intro + dt / 2.6, 1);
+      now.intro = Math.min(now.intro + dt / 2.4, 1);
       now.day = root.classList.contains('theme-change') ? isDay() : ease(now.day, isDay(), 5);
 
       const { p } = now;
@@ -204,10 +205,15 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
       show.inert = showIn < 0.4;
 
       const ending = p >= 1;
+      const bottom = (el: Element) => el.getBoundingClientRect().bottom;
+      const left = root.scrollHeight - innerHeight - scrollY;
       scene!.render(
         ending
           ? {
-              field: now.end * 0.5,
+              field: left < innerHeight ? 1 : 0,
+              ceiling: (projectsEnd ? bottom(projectsEnd) : 0) + left,
+              drop: left,
+              floor: footer?.getBoundingClientRect().top ?? innerHeight,
               intro: 1,
               day: now.day,
               morph: 0,
@@ -218,6 +224,9 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
             }
           : {
               field: now.field,
+              ceiling: bottom(introEnd) - hero.getBoundingClientRect().top + 32,
+              drop: 0,
+              floor: innerHeight * 3,
               intro: now.intro,
               day: now.day,
               morph: ramp(p, 0.06, 0.36),
@@ -229,7 +238,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
         dt,
       );
       // Rest while neither end of the page is in view.
-      const busy = p < 1 || goal.p < 1 || now.end > 0 || goal.end > 0;
+      const busy = p < 1 || goal.p < 1 || left < innerHeight;
       frame = busy ? requestAnimationFrame(tick) : 0;
     };
     const wake = () => {

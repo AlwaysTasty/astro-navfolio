@@ -346,7 +346,7 @@ const posts = sortByDateDesc(await getCollection('blog', ({ data }) => !data.dra
   }
 
   .projects {
-    padding-block: clamp(56px, 8vw, 104px) clamp(96px, 16vw, 220px);
+    padding-block: clamp(56px, 8vw, 104px) clamp(200px, 26vh, 300px);
   }
 
   .projects h2 {
@@ -432,7 +432,8 @@ const posts = sortByDateDesc(await getCollection('blog', ({ data }) => !data.dra
 
     @keyframes letter {
       from {
-        transform: translateY(115%) rotate(7deg);
+        /* Far enough to clear the mask's allowance for descenders. */
+        transform: translateY(160%);
       }
     }
 

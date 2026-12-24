@@ -7,6 +7,7 @@ import {
   BufferGeometry,
   Color,
   DirectionalLight,
+  DoubleSide,
   ExtrudeGeometry,
   Group,
   LinearFilter,
@@ -36,8 +37,14 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 export interface StageState {
   /** Overall strength of the points, 0 to 1. */
   field: number;
-  /** 0: a single line of light. 1: the surface has opened out of it. */
+  /** How far the surface has faded in and swelled up on arrival. */
   intro: number;
+  /** In pixels from the top of the window: where the highest crest may reach. */
+  ceiling: number;
+  /** In pixels: how far below its place the surface sits, as it scrolls with the page. */
+  drop: number;
+  /** In pixels from the top: the surface is gone by here. */
+  floor: number;
   /** 0: drawn for a dark page. 1: for a light one. */
   day: number;
   /** 0: open surface. 1: every point has landed on the screen. */
@@ -59,6 +66,9 @@ export interface DisplayScene {
 
 const SCREEN = { w: 9.5, h: 5.383 };
 const CAMERA_Z = 30;
+const FOV = 26;
+/** Half the height of the view, per unit of distance from the camera. */
+const HALF_VIEW = Math.tan((FOV * Math.PI) / 360).toFixed(6);
 
 const roundedRect = (w: number, h: number, r: number) => {
   const s = new Shape();
@@ -76,7 +86,8 @@ const roundedRect = (w: number, h: number, r: number) => {
 };
 
 const fieldVertex = /* glsl */ `
-  uniform float uTime, uMorph, uOut, uSpread, uSink, uPixel, uCell, uShift, uIntro, uDay, uLift;
+  uniform float uTime, uMorph, uOut, uPixel, uCell, uShift, uIntro, uDay, uLift;
+  uniform float uAspect, uNear, uFar, uAmp, uRaise, uFloor;
   uniform vec2 uPointer;
   uniform mat4 uDevice;
   uniform sampler2D a, b;
@@ -84,12 +95,11 @@ const fieldVertex = /* glsl */ `
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
-  float surface(float u, float d) {
-    float t = uTime;
-    return 1.9 * u * u * (0.35 + 0.65 * d)
-      + 0.55 * sin(u * 3.2 + t * 0.35 + d * 4.0)
-      + 0.32 * sin(u * 6.1 - t * 0.27 + d * 7.3)
-      + 0.8 * sin(d * 5.0 - t * 0.2) * cos(u * 1.7);
+  // Three long swells running the same way; never beyond -1 to 1.
+  float swell(float u, float d) {
+    return 0.52 * sin(u * 2.9 + d * 4.2 - uTime * 0.42)
+      + 0.3 * sin(u * -4.4 + d * 6.0 - uTime * 0.31 + 1.7)
+      + 0.18 * sin(u * 1.4 + d * 8.6 - uTime * 0.55 + 4.0);
   }
 
   void main() {
@@ -97,24 +107,34 @@ const fieldVertex = /* glsl */ `
     float seed = hash(g);
     float u = g.x * 2.0 - 1.0;
     float d = pow(g.y, 1.3);
-    float h = surface(u, d);
+    float h = swell(u, d);
 
-    // On arrival it runs out from the centre as one line, then opens into the surface.
-    float grown = clamp(uIntro * 1.75 - abs(u) * 0.75, 0.0, 1.0);
-    float drawn = smoothstep(0.0, 0.22, grown);
-    grown = grown * grown * (3.0 - 2.0 * grown);
-    float far = mix(0.3, d, grown);
+    // Everything is sized in fractions of the view at each depth, so the surface always spans
+    // the window from edge to edge and its highest crest stops at the line it was given.
+    float z = mix(9.0, -55.0, d);
+    float reach = (${CAMERA_Z}.0 - z) * ${HALF_VIEW};
+    float level = mix(uNear * (${CAMERA_Z}.0 - 9.0), uFar * (${CAMERA_Z}.0 + 55.0), d) * ${HALF_VIEW};
+    float rise = uIntro * uIntro * (3.0 - 2.0 * uIntro);
     vec3 open = vec3(
-      u * mix(13.0, 40.0, far) * uSpread,
-      -4.9 - uSink * (1.0 + 5.5 * far) + h * 1.35 * grown,
-      mix(9.0, -55.0, far)
+      u * mix(1.6, 1.08, d) * uAspect * reach,
+      level + (h * uAmp * mix(0.25, 1.0, rise) + uRaise) * reach,
+      z
     );
+    // On arrival it fades in from the middle outwards.
+    float drawn = smoothstep(0.0, 0.7, uIntro * 2.0 - length(vec2(u, d - 0.35)));
 
     // The surface lifts towards the pointer.
-    vec4 flatClip = projectionMatrix * viewMatrix * vec4(open, 1.0);
-    vec2 away = (flatClip.xy / flatClip.w - uPointer) * vec2(1.6, 1.0);
+    vec2 away = (vec2(open.x / uAspect, open.y) / reach - uPointer) * vec2(1.6, 1.0);
     float lift = exp(-dot(away, away) * 14.0) * uLift;
-    open.y += lift * mix(0.7, 3.0, d);
+    open.y += lift * uAmp * 0.65 * reach;
+
+    #ifdef MASK
+      // An unseen sheet just under the points, so a crest hides what is behind it. It drops
+      // away as the points take off.
+      open.y -= (0.006 + uMorph * 12.0) * reach;
+      gl_Position = projectionMatrix * viewMatrix * vec4(open, 1.0);
+      return;
+    #endif
 
     vec3 landed = (uDevice * vec4((g.x - 0.5) * ${SCREEN.w}, (g.y - 0.5) * ${SCREEN.h}, 0.03, 1.0)).xyz;
     float m = clamp(uMorph * 1.7 - seed * 0.45 - (1.0 - g.y) * 0.25, 0.0, 1.0);
@@ -127,20 +147,23 @@ const fieldVertex = /* glsl */ `
 
     vec4 view = viewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * view;
-    gl_PointSize = mix(clamp(46.0 / -view.z, 1.0, 2.6) * uPixel, uCell, m) * (1.0 - 0.5 * uOut);
+    gl_PointSize = mix(clamp(52.0 / -view.z, 1.1, 2.6) * uPixel, uCell, m) * (1.0 - 0.5 * uOut);
 
-    vec3 cool = mix(vec3(0.24, 0.32, 0.5), vec3(0.62, 0.71, 0.9), smoothstep(-0.6, 1.2, h));
-    cool = mix(cool, mix(vec3(0.56, 0.63, 0.77), vec3(0.13, 0.2, 0.38), smoothstep(-0.6, 1.2, h)), uDay);
+    vec3 cool = mix(vec3(0.2, 0.28, 0.5), vec3(0.8, 0.87, 1.0), smoothstep(-0.55, 0.75, h));
+    cool = mix(cool, mix(vec3(0.56, 0.63, 0.77), vec3(0.13, 0.2, 0.38), smoothstep(-0.8, 0.9, h)), uDay);
     vec3 gold = mix(vec3(0.95, 0.76, 0.42), vec3(0.7, 0.48, 0.13), uDay);
-    vec3 tone = mix(cool, gold, clamp(smoothstep(1.2, 2.4, h) + lift * 0.8, 0.0, 1.0));
+    vec3 tone = mix(cool, gold, clamp(0.5 * smoothstep(0.5, 0.9, h) + lift * 0.7, 0.0, 1.0));
     float sx = g.x + uShift;
     vec3 screen = sx < 1.0 ? textureLod(a, vec2(sx, g.y), 0.0).rgb : textureLod(b, vec2(sx - 1.0, g.y), 0.0).rgb;
-    float edge = smoothstep(0.0, 0.12, g.y) * (1.0 - smoothstep(0.7, 1.0, g.y));
-    edge *= drawn;
+    // Soft at the horizon, and gone before it reaches the floor (the page's contact details).
+    float edge = (1.0 - smoothstep(0.74, 1.0, g.y)) * drawn;
+    // Light gathers on the crests and drains from the troughs.
+    edge *= mix(0.55, 1.0, smoothstep(-0.7, 0.45, h));
+    edge *= smoothstep(uFloor - 0.04, uFloor + 0.2, gl_Position.y / gl_Position.w);
     #ifdef LINES
-      vColor = vec4(tone, 0.3 * edge * (1.0 - smoothstep(0.0, 0.14, uMorph)));
+      vColor = vec4(tone, 0.38 * edge * (1.0 - smoothstep(0.0, 0.14, uMorph)));
     #else
-      vColor = vec4(mix(tone, screen, m), mix(0.9 * edge, 1.0, m) * (1.0 - uOut));
+      vColor = vec4(mix(tone, screen, m), mix(edge, 1.0, m) * (1.0 - uOut));
     #endif
   }
 `;
@@ -148,7 +171,13 @@ const fieldVertex = /* glsl */ `
 const fieldFragment = /* glsl */ `
   uniform float uField;
   varying vec4 vColor;
-  void main() { gl_FragColor = vec4(vColor.rgb, vColor.a * uField); }
+  void main() {
+    #ifdef MASK
+      gl_FragColor = vec4(0.0);
+    #else
+      gl_FragColor = vec4(vColor.rgb, vColor.a * uField);
+    #endif
+  }
 `;
 
 export async function createDisplay(
@@ -318,9 +347,13 @@ export async function createDisplay(
     uMorph: { value: 0 },
     uOut: { value: 0 },
     uField: { value: 0 },
-    uSpread: { value: 1 },
-    /** Keeps the surface below the text on narrow or short screens. */
-    uSink: { value: 0 },
+    uAspect: { value: 1 },
+    /** Heights in clip space, -1 (bottom) to 1 (top): the near edge, the far edge, a swell. */
+    uNear: { value: -1.3 },
+    uFar: { value: -0.35 },
+    uAmp: { value: 0.16 },
+    uRaise: { value: 0 },
+    uFloor: { value: -3 },
     uPixel: { value: pixel },
     uCell: { value: 4 },
     uIntro: { value: 1 },
@@ -342,10 +375,29 @@ export async function createDisplay(
     lineGeometry,
     new ShaderMaterial({ ...shared, defines: { LINES: '' }, blending: AdditiveBlending }),
   );
-  points.frustumCulled = lines.frustumCulled = false;
-  scene.add(lines, points);
+  const sheet: number[] = [];
+  for (let r = 0; r < rows - 1; r++) {
+    for (let c = 0; c < cols - 1; c++) {
+      const i = r * cols + c;
+      sheet.push(i, i + 1, i + cols, i + 1, i + cols + 1, i + cols);
+    }
+  }
+  const mask = new Mesh(
+    new BufferGeometry().setAttribute('position', positions).setIndex(sheet),
+    new ShaderMaterial({
+      ...shared,
+      defines: { MASK: '' },
+      transparent: false,
+      depthWrite: true,
+      colorWrite: false,
+      side: DoubleSide,
+    }),
+  );
+  mask.renderOrder = -1;
+  points.frustumCulled = lines.frustumCulled = mask.frustumCulled = false;
+  scene.add(mask, lines, points);
 
-  const camera = new PerspectiveCamera(26, 1, 0.1, 200);
+  const camera = new PerspectiveCamera(FOV, 1, 0.1, 200);
   camera.position.z = CAMERA_Z;
   const worldHeight = 2 * CAMERA_Z * Math.tan((camera.fov * Math.PI) / 360);
 
@@ -358,9 +410,7 @@ export async function createDisplay(
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    uniforms.uSpread.value = Math.min(Math.max(camera.aspect / 1.6, 0.42), 1.4);
-    uniforms.uSink.value =
-      innerHeight < 500 ? 1 : Math.min(Math.max((1 - camera.aspect) / 0.5, 0), 1);
+    uniforms.uAspect.value = camera.aspect;
   };
   const sizes = new ResizeObserver(resize);
   sizes.observe(canvas);
@@ -453,6 +503,14 @@ export async function createDisplay(
       solid.visible = state.show > 0;
 
       uniforms.uTime.value = time;
+      const clip = (px: number) => 1 - (2 * px) / height;
+      const top = Math.min(Math.max(clip(state.ceiling), -0.66), 0.5);
+      const amp = Math.min((top + 1) * 0.19, 0.18, (clip(state.ceiling) - clip(state.floor)) * 0.2);
+      uniforms.uAmp.value = amp;
+      uniforms.uFar.value = top - amp;
+      uniforms.uNear.value = -1.08 - amp;
+      uniforms.uRaise.value = (-2 * state.drop) / height;
+      uniforms.uFloor.value = clip(state.floor);
       uniforms.uIntro.value = state.intro;
       uniforms.uDay.value = state.day;
       // Added light can't be seen on a light page.
@@ -464,6 +522,7 @@ export async function createDisplay(
       uniforms.uDevice.value.copy(device.matrixWorld);
       points.visible = uniforms.uField.value > 0.002;
       lines.visible = points.visible && state.morph < 0.14;
+      mask.visible = lines.visible;
 
       renderer.render(scene, camera);
     },
