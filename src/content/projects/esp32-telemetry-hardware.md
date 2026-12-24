@@ -1,6 +1,6 @@
 ---
 title: 'ESP32 PC Telemetry Display'
-description: 'A touchscreen desk display for live PC statistics, built from an ESP32-S2 board with a custom-matched screen, wireless module and 3D-printed case, plus a Python background service.'
+description: 'A touchscreen desk display for live PC statistics, built from an ESP32 board with a custom-matched screen and wireless module, plus a Python background service.'
 date: '2025-07-01'
 period: 'March to July 2025'
 showHeroImage: false
@@ -27,11 +27,11 @@ A secondary display that shows live PC statistics and connects over one USB cabl
 ## How it works
 
 - **PC side:** a headless Python service, compiled to a background executable that starts with Windows, reads system and GPU sensors and the Windows media session. It sends a short delimited text packet over USB serial every 0.5 seconds.
-- **Display side:** firmware in C++ on an ESP32-S2 reads those packets without blocking the interface, and draws the screens with the LVGL graphics library.
+- **Display side:** firmware in C++ on an ESP32 reads those packets without blocking the interface, and draws the screens with the LVGL graphics library.
 
 ## Hardware
 
-The ESP32-S2 board is a mass-produced all-in-one module. I chose and matched the other parts to it: a 4.3 inch 480×272 IPS touchscreen, a wireless module and a 3D-printed case and stand. That meant checking data sheets, dimensions and electrical specifications against each other, then having the connections soldered.
+The ESP32 board is a mass-produced all-in-one module. I chose and matched the other parts to it: a 4.3 inch 480×272 IPS touchscreen and a wireless module. That meant checking data sheets, dimensions and electrical specifications against each other, then having the connections soldered.
 
 ## The hard part: bringing up undocumented hardware
 
@@ -46,4 +46,4 @@ I also pushed the display bus to its 80 MHz limit and sized the drawing buffer t
 
 ## Stack
 
-ESP32-S2, C++ (Arduino framework, PlatformIO), LVGL and SquareLine Studio, SPI and I²C, Python (psutil, NVML, asyncio, PyInstaller).
+ESP32, C++ (Arduino framework, PlatformIO), LVGL and SquareLine Studio, SPI and I²C, Python (psutil, NVML, asyncio, PyInstaller).
