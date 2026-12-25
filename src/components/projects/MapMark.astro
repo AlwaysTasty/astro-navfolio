@@ -1,0 +1,95 @@
+---
+// A small, wordless drawing of a project's system for the project list.
+import type { ProjectMap } from '../../data/project-maps';
+
+interface Props {
+  map: ProjectMap;
+}
+
+const { map } = Astro.props;
+const COL = 100;
+const ROW = 62;
+const cells = map.wide.map((row) => row.split(' '));
+const width = cells[0].length * COL;
+const height = Math.max(cells.length * ROW, ROW * 2);
+const lift = (height - cells.length * ROW) / 2;
+
+const boxes = Object.fromEntries(
+  Object.keys(map.parts).map((id) => {
+    const at = cells.flatMap((row, r) => row.flatMap((cell, i) => (cell === id ? [[r, i]] : [])));
+    const [rows, cols] = [at.map(([r]) => r), at.map(([, i]) => i)];
+    const y = ((Math.min(...rows) + Math.max(...rows) + 1) / 2) * ROW + lift;
+    return [id, { x: (Math.min(...cols) + 0.5) * COL, y }];
+  }),
+);
+const HALF = { w: 28, h: 20 };
+const lines = map.links
+  .filter(([, , kind]) => !kind)
+  .map(([from, to]) => {
+    const [a, b] = [boxes[from], boxes[to]];
+    const [x1, x2] = [a.x + HALF.w, b.x - HALF.w];
+    const bend = (x2 - x1) / 2;
+    return `M${x1} ${a.y} C${x1 + bend} ${a.y} ${x2 - bend} ${b.y} ${x2} ${b.y}`;
+  });
+---
+
+<svg viewBox={`20 0 ${width - 40} ${height}`} aria-hidden="true">
+  <pattern id="lattice" width="5" height="5" patternUnits="userSpaceOnUse">
+    <circle cx="2.5" cy="2.5" r="1.05"></circle>
+  </pattern>
+  {
+    lines.map((d, i) => (
+      <>
+        <path d={d} />
+        <path class="flow" d={d} style={`--i:${i}`} />
+      </>
+    ))
+  }
+  {
+    Object.values(boxes).map(({ x, y }) => (
+      <rect x={x - HALF.w} y={y - HALF.h} width={HALF.w * 2} height={HALF.h * 2} />
+    ))
+  }
+</svg>
+
+<style>
+  svg {
+    display: block;
+    width: 100%;
+    max-height: 240px;
+  }
+
+  rect {
+    fill: url('#lattice');
+  }
+
+  circle {
+    fill: var(--paper-ink-soft);
+  }
+
+  path {
+    fill: none;
+    stroke: var(--paper-ink-faint);
+    stroke-dasharray: 0 5;
+    stroke-linecap: round;
+    stroke-width: 2;
+  }
+
+  .flow {
+    stroke: var(--gold);
+    stroke-dasharray: 0 40;
+    stroke-width: 4;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .flow {
+      animation: flow 1.6s linear calc(var(--i) * -0.3s) infinite;
+    }
+
+    @keyframes flow {
+      to {
+        stroke-dashoffset: -40;
+      }
+    }
+  }
+</style>

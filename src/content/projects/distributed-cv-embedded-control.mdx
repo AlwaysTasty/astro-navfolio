@@ -4,6 +4,10 @@ description: 'Two-PC real-time vision pipeline: a custom zero-copy UDP video rec
 date: '2026-05-01'
 period: 'October 2025 to May 2026'
 showHeroImage: false
+repository: placeholder
+photos:
+  - name: setup
+    caption: 'The two PCs and the ESP32 set up together'
 tags:
   - Computer Vision
   - TensorRT
@@ -16,13 +20,7 @@ sidebar:
   relatedPosts: false
 ---
 
-import PipelineDiagram from '../../components/PipelineDiagram.astro';
-
 A closed-loop control system built under a strict latency budget, from October 2025 to May 2026. One PC produces video, a second PC analyses it, and an ESP32 microcontroller sends the resulting commands back to the first PC as if it were a physical USB device.
-
-## Architecture
-
-<PipelineDiagram />
 
 ## Measured results
 

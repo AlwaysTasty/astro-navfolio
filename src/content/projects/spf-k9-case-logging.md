@@ -4,6 +4,9 @@ description: 'Full-stack Vue.js and Firebase web app, with a serverless Telegram
 date: '2026-07-01'
 period: 'April 2025 to July 2026'
 showHeroImage: false
+photos:
+  - name: app
+    caption: 'The case log, filled with sample data'
 tags:
   - Vue.js
   - Firebase
@@ -31,18 +34,6 @@ Records were logged by hand, photos had to be passed between phones and desktops
 - **Shared notes:** collaborative notes with soft delete and a scheduled job that purges old deletions after seven days.
 
 ## Engineering
-
-```mermaid
-flowchart LR
-  A[Vue 3 web app] --> B[Firebase Auth]
-  A --> C[Firestore]
-  A --> D[Cloud Storage]
-  T[Telegram bot] --> F[Cloud Functions]
-  F --> D
-  F --> C
-  C -->|approval trigger| F
-  S[Scheduled cleanup] --> F
-```
 
 - **Serverless backend:** Firebase Cloud Functions handle the Telegram webhook, the approval workflow and the scheduled cleanup, with secrets held in Google Cloud Secret Manager.
 - **Auth race condition:** the app showed a blank page on direct navigation because routing resolved before Firebase had restored the session. I fixed it by deferring route guards until authentication is ready.

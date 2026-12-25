@@ -4,6 +4,14 @@ description: 'A touchscreen desk display for live PC statistics, built from an E
 date: '2025-07-01'
 period: 'March to July 2025'
 showHeroImage: false
+repository: placeholder
+photos:
+  - name: desk
+    caption: 'The display running on my desk'
+  - name: front
+    caption: 'The front of the board'
+  - name: back
+    caption: 'The back of the board, with the ESP32 and ribbon cables'
 tags:
   - ESP32
   - Embedded

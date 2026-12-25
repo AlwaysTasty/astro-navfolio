@@ -1,0 +1,325 @@
+---
+// A system as labelled parts, with streams of the site's dots flowing between them.
+// The labels are ordinary text; the canvas behind them only draws the streams.
+import type { ProjectMap } from '../../data/project-maps';
+
+interface Props {
+  map: ProjectMap;
+}
+
+const { map } = Astro.props;
+const areas = (rows: string[]) => rows.map((row) => `"${row}"`).join(' ');
+const columns = map.wide[0].split(' ').length;
+---
+
+<figure
+  class:list={['map', { 'has-return': map.returnLabel }]}
+  style={`--wide: ${areas(map.wide)}; --phone: ${areas(map.phone)}; --columns: ${columns}`}
+>
+  <canvas data-links={JSON.stringify(map.links)} aria-hidden="true"></canvas>
+  <ul>
+    {
+      Object.entries(map.parts).map(([id, part]) => (
+        <li data-part={id} style={`grid-area: ${id}`}>
+          <strong>{part.title}</strong>
+          {part.note && <span>{part.note}</span>}
+        </li>
+      ))
+    }
+  </ul>
+  {map.returnLabel && <p data-return>{map.returnLabel}</p>}
+  <figcaption class="sr">{map.summary}</figcaption>
+</figure>
+
+<script>
+  type Link = [from: string, to: string, kind?: 'return'];
+  interface Dot {
+    at: number;
+    speed: number;
+    lane: number;
+    size: number;
+    gold: boolean;
+    sway: number;
+  }
+
+  let stops: (() => void)[] = [];
+  const stop = () => {
+    for (const end of stops) end();
+    stops = [];
+  };
+
+  const start = (canvas: HTMLCanvasElement, still: boolean) => {
+    const c = canvas.getContext('2d');
+    if (!c) return;
+    const figure = canvas.parentElement!;
+    const links: Link[] = JSON.parse(canvas.dataset.links!);
+    const part = (id: string) => figure.querySelector(`[data-part="${id}"]`)!;
+    const back = figure.querySelector('[data-return]');
+    const narrow = matchMedia('(max-width: 860px)');
+    const pixel = Math.min(devicePixelRatio, 2);
+    let streams: { points: Float32Array; steps: number; dots: Dot[] }[] = [];
+    let time = 0;
+
+    const layout = () => {
+      const area = canvas.getBoundingClientRect();
+      canvas.width = Math.round(area.width * pixel);
+      canvas.height = Math.round(area.height * pixel);
+      const place = (el: Element) => {
+        const b = el.getBoundingClientRect();
+        const [x, y] = [b.left - area.left, b.top - area.top];
+        return {
+          l: x,
+          r: x + b.width,
+          t: y,
+          b: y + b.height,
+          cx: x + b.width / 2,
+          cy: y + b.height / 2,
+        };
+      };
+      const middle = (a: number, b: number, c: number, d: number) =>
+        (Math.max(a, c) + Math.min(b, d)) / 2;
+
+      const route = ([from, to, kind]: Link) => {
+        const a = place(part(from));
+        const b = place(part(to));
+        if (kind === 'return') {
+          if (narrow.matches) {
+            const x = area.width - 9;
+            const k = 14;
+            return `M${a.r} ${a.cy} H${x - k} Q${x} ${a.cy} ${x} ${a.cy - k} V${b.cy + k} Q${x} ${b.cy} ${x - k} ${b.cy} H${b.r}`;
+          }
+          const label = place(back!);
+          const y = label.t - 22;
+          const k = 22;
+          return `M${a.cx} ${a.b} V${y - k} Q${a.cx} ${y} ${a.cx - k} ${y} H${b.cx + k} Q${b.cx} ${y} ${b.cx} ${y - k} V${b.b}`;
+        }
+        if (b.l >= a.r - 1) {
+          // Where the two overlap in height the link runs straight, otherwise it bends.
+          const level = Math.min(a.b, b.b) - Math.max(a.t, b.t) > 24;
+          const y = middle(a.t, a.b, b.t, b.b);
+          const [y1, y2] = level ? [y, y] : [a.cy, b.cy];
+          const bend = (b.l - a.r) / 2;
+          return `M${a.r} ${y1} C${a.r + bend} ${y1} ${b.l - bend} ${y2} ${b.l} ${y2}`;
+        }
+        const x = middle(a.l, a.r, b.l, b.r);
+        return b.t > a.t ? `M${x} ${a.b} V${b.t}` : `M${x} ${a.t} V${b.b}`;
+      };
+
+      streams = links.map((link, n) => {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', route(link));
+        const length = path.getTotalLength();
+        const steps = Math.max(Math.ceil(length / 5), 2);
+        const points = new Float32Array((steps + 1) * 2);
+        for (let i = 0; i <= steps; i++) {
+          const p = path.getPointAtLength((length * i) / steps);
+          points[i * 2] = p.x;
+          points[i * 2 + 1] = p.y;
+        }
+        const count = Math.round(Math.min(length * 1.6, 1100));
+        const dots = Array.from({ length: count }, (_, i) => {
+          const random = (k: number) => {
+            const v = Math.sin((i + 1) * 12.9898 * k + n * 78.233) * 43758.5453;
+            return v - Math.floor(v);
+          };
+          const lane = random(1) + random(2) + random(3) - 1.5;
+          return {
+            at: random(4),
+            speed: (46 + 60 * random(5)) / length,
+            lane: lane * 8,
+            size: 0.9 + random(6) * 1.2,
+            gold: random(7) > 0.8,
+            sway: random(8) * 6.28,
+          };
+        });
+        return { points, steps, dots };
+      });
+    };
+
+    let cool = '';
+    let gold = '';
+    let age = 0;
+    const draw = (dt: number) => {
+      time += dt;
+      if (age-- <= 0) {
+        // The page's colours fade between dark and light, so look them up as it goes.
+        const style = getComputedStyle(figure);
+        cool = style.getPropertyValue('--paper-ink-soft');
+        gold = style.getPropertyValue('--gold');
+        age = 6;
+      }
+      c.setTransform(pixel, 0, 0, pixel, 0, 0);
+      c.clearRect(0, 0, canvas.width, canvas.height);
+      for (const { points, steps, dots } of streams) {
+        for (const pass of [false, true]) {
+          c.fillStyle = pass ? gold : cool;
+          for (const dot of dots) {
+            if (dot.gold !== pass) continue;
+            const t = (dot.at + time * dot.speed) % 1;
+            const i = Math.min(Math.floor(t * steps), steps - 1);
+            const f = t * steps - i;
+            const [x1, y1, x2, y2] = points.subarray(i * 2, i * 2 + 4);
+            const long = Math.hypot(x2 - x1, y2 - y1) || 1;
+            // The stream leaves and arrives narrow, and spreads out in between.
+            const spread = 0.35 + 0.65 * Math.sin(Math.PI * t);
+            const off = (dot.lane + Math.sin(time * 1.3 + dot.sway) * 1.4) * spread;
+            c.globalAlpha = Math.min(t * 9, (1 - t) * 9, 1) * (pass ? 1 : 0.75);
+            c.fillRect(
+              x1 + (x2 - x1) * f - ((y2 - y1) / long) * off,
+              y1 + (y2 - y1) * f + ((x2 - x1) / long) * off,
+              dot.size,
+              dot.size,
+            );
+          }
+        }
+      }
+      c.globalAlpha = 1;
+    };
+
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      draw(Math.min((now - last) / 1000, 0.05));
+      last = now;
+      frame = requestAnimationFrame(tick);
+    };
+    const seen = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (!entry.isIntersecting || still) return;
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    });
+    const redraw = () => {
+      age = 0;
+      if (!frame) draw(0);
+    };
+    const sizes = new ResizeObserver(() => {
+      layout();
+      redraw();
+    });
+    const themed = new MutationObserver(redraw);
+
+    sizes.observe(figure);
+    seen.observe(figure);
+    themed.observe(document.documentElement, { attributes: true });
+    stops.push(() => {
+      cancelAnimationFrame(frame);
+      sizes.disconnect();
+      seen.disconnect();
+      themed.disconnect();
+    });
+  };
+
+  document.addEventListener('astro:page-load', () => {
+    stop();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const canvas of document.querySelectorAll<HTMLCanvasElement>('[data-links]')) {
+      start(canvas, still);
+    }
+  });
+  document.addEventListener('astro:before-swap', stop);
+</script>
+
+<style>
+  /* Wider than the text, so the streams have room to show. */
+  .map {
+    --room: min(100vw - 2 * var(--gutter), 1240px);
+
+    position: relative;
+    width: var(--room);
+    margin: 0 0 0 calc((100% - var(--room)) / 2);
+  }
+
+  .has-return {
+    padding-bottom: 64px;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  ul {
+    position: relative;
+    display: grid;
+    grid-template-areas: var(--wide);
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    grid-auto-rows: minmax(56px, auto);
+    gap: clamp(20px, 3.4vw, 40px) clamp(40px, 6.4vw, 92px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    gap: 6px;
+    align-content: center;
+    min-height: 104px;
+    padding: 16px;
+    border: 1px solid var(--paper-line-strong);
+    border-radius: 4px;
+    background: var(--paper-bg);
+  }
+
+  strong {
+    color: var(--paper-ink);
+    font: 400 clamp(1.25rem, 1.8vw, 1.6rem) / 1.1 var(--serif);
+    text-wrap: balance;
+  }
+
+  span,
+  [data-return] {
+    color: var(--paper-ink-soft);
+    font-size: 0.92rem;
+    line-height: 1.4;
+  }
+
+  [data-return] {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    margin: 0;
+    text-align: center;
+  }
+
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  @media (max-width: 860px) {
+    .map {
+      width: auto;
+      margin: 0;
+    }
+
+    .has-return ul {
+      margin-right: 34px;
+    }
+
+    .has-return {
+      padding-bottom: 40px;
+    }
+
+    ul {
+      grid-template-areas: var(--phone);
+      grid-template-columns: none;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-rows: auto;
+      gap: 36px 30px;
+    }
+
+    li {
+      min-height: 0;
+      padding: 14px;
+    }
+  }
+</style>

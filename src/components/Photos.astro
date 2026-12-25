@@ -1,0 +1,107 @@
+---
+// The photos a page has room for. Empty slots show on previews only.
+import { Image } from 'astro:assets';
+import { findPhoto } from '../data/photos';
+import { showPlaceholders } from '../data/placeholders';
+
+interface Props {
+  page: string;
+  photos: { name: string; caption: string }[];
+}
+
+const { page, photos } = Astro.props;
+const shown = photos
+  .map((photo) => ({ ...photo, src: findPhoto(page, photo.name) }))
+  .filter((photo) => photo.src || showPlaceholders);
+---
+
+{
+  shown.length > 0 && (
+    <div class:list={['photos', { single: shown.length === 1 }]}>
+      {shown.map(({ name, caption, src }) => (
+        <figure data-reveal>
+          {src ? (
+            <Image
+              src={src}
+              alt=""
+              widths={[480, 960, 1600]}
+              sizes="(max-width: 720px) 92vw, 960px"
+            />
+          ) : (
+            <div class="empty" data-pagefind-ignore>
+              <p>
+                <strong>Placeholder photo</strong>
+                {`src/assets/projects/${page}/${name}.jpg`}
+              </p>
+            </div>
+          )}
+          <figcaption data-pagefind-ignore={src ? undefined : true}>{caption}</figcaption>
+        </figure>
+      ))}
+    </div>
+  )
+}
+
+<style>
+  .photos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 48px clamp(20px, 3vw, 40px);
+    align-items: start;
+  }
+
+  /* The first photo leads; so does the only one. */
+  figure:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  .photos :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 4px;
+  }
+
+  .empty {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 3 / 2;
+    padding: 24px;
+    border: 1px dashed var(--paper-line-strong);
+    border-radius: 4px;
+    color: var(--paper-ink-faint);
+    font-size: 0.9rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  figure:first-child:nth-last-child(odd) .empty {
+    aspect-ratio: 16 / 8;
+  }
+
+  .empty p {
+    margin: 0;
+  }
+
+  strong {
+    display: block;
+    color: var(--paper-ink-soft);
+  }
+
+  figcaption {
+    margin-top: 12px;
+    color: var(--paper-ink-faint);
+    font-size: 0.92rem;
+  }
+
+  @media (max-width: 720px) {
+    .photos {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 36px;
+    }
+  }
+</style>

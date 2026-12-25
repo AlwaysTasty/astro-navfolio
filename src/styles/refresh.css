@@ -223,7 +223,7 @@ html.theme-change::view-transition-new(root) {
   }
 
   /* On arrival at the homepage the navigation settles in after the name. */
-  :root[data-stage] .blog-top-nav {
+  :root[data-stage]:has([data-opening]) .blog-top-nav {
     animation: nav-in 900ms ease 700ms backwards;
   }
 
@@ -348,6 +348,7 @@ main.blog-layout.blog-layout-centered .article-card {
   color: var(--paper-ink);
 }
 
-:root[data-stage='night'] .blog-top-nav {
+/* The homepage's surface runs up behind the navigation; elsewhere text scrolls under it. */
+:root[data-stage='night']:has([data-opening]) .blog-top-nav {
   background: transparent;
 }

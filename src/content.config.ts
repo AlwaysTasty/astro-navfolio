@@ -446,14 +446,33 @@ const blog = defineCollection({
   schema: blogArticleSchema,
 });
 
+// `photos` lists the pictures a page has room for, whether or not they exist yet.
+// Each is filled by dropping <name>.jpg, .png or .webp into src/assets/projects/<page>/.
+const photosSchema = z
+  .array(
+    z.object({
+      name: z.string(),
+      /** What the finished picture shows; also its caption. */
+      caption: z.string(),
+    }),
+  )
+  .optional()
+  .default([]);
+
 const about = defineCollection({
   loader: glob({ base: contentBase, pattern: 'about.{md,mdx}' }),
-  schema: articleSchema,
+  schema: (context: Parameters<CollectionSchemaFactory>[0]) =>
+    articleSchema(context).extend({ photos: photosSchema }),
 });
 
 const projects = defineCollection({
   loader: glob({ base: `${contentBase}/projects`, pattern: '**/*.{md,mdx}' }),
-  schema: articleSchema,
+  schema: (context: Parameters<CollectionSchemaFactory>[0]) =>
+    articleSchema(context).extend({
+      /** Link to the source code. 'placeholder' marks one still to come; leave out if private. */
+      repository: z.union([z.url(), z.literal('placeholder')]).optional(),
+      photos: photosSchema,
+    }),
 });
 
 const vibe = defineCollection({

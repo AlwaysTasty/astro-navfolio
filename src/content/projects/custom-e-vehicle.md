@@ -3,6 +3,13 @@ title: 'Custom Electric Vehicle'
 description: 'Custom electric mobility platform: power delivery specs, motor controller and battery matching, and BMS integration with custom wiring harnesses.'
 date: '2025-01-01'
 showHeroImage: false
+photos:
+  - name: vehicle
+    caption: 'The finished vehicle'
+  - name: battery
+    caption: 'The battery and its management system'
+  - name: wiring
+    caption: 'The wiring harness'
 tags:
   - Hardware
   - Power Electronics

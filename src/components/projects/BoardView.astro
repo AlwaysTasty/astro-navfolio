@@ -1,0 +1,300 @@
+---
+// The desk display's own page: its points gather into the 3D board, which can then be turned,
+// switched between its screens, or shown from the back.
+// Without WebGL or JavaScript, or under reduced motion, it is a set of flat pictures.
+import { Image } from 'astro:assets';
+import board from '../../assets/display/board.webp';
+import clock from '../../assets/display/clock.webp';
+import media from '../../assets/display/media.webp';
+import overview from '../../assets/display/overview.webp';
+
+// `page` is the screen's place on the device, so the swipe goes the way it really does.
+const steps = [
+  { page: 1, title: 'Markets', src: clock, alt: 'Clock screen: time, weather, SGX and NYSE hours' },
+  {
+    page: 0,
+    title: 'The computer',
+    src: overview,
+    alt: 'Overview screen: processor, graphics, memory and network readings',
+  },
+  { page: 2, title: 'Music', src: media, alt: 'Media screen: cover art, track and buttons' },
+  {
+    page: 2,
+    back: true,
+    title: 'The board',
+    src: board,
+    alt: 'Model of the back of the board: ESP32, connectors and ribbon cables',
+  },
+];
+const onDevice = [overview, clock, media].map((s) => s.src);
+---
+
+<figure class="board" data-board>
+  <canvas data-screens={JSON.stringify(onDevice)} aria-hidden="true"></canvas>
+  <div class="view" data-view>
+    {
+      steps.map((s, i) => (
+        <Image
+          src={s.src}
+          alt={s.alt}
+          widths={[480, 960]}
+          sizes="(max-width: 860px) 90vw, 700px"
+          quality={90}
+          loading={i === 0 ? 'eager' : 'lazy'}
+          data-active={i === 0 ? '' : undefined}
+        />
+      ))
+    }
+  </div>
+  <div class="controls" role="group" aria-label="What the display shows">
+    {
+      steps.map((s, i) => (
+        <button
+          type="button"
+          aria-pressed={i === 0 ? 'true' : 'false'}
+          data-page={s.page}
+          data-back={s.back ? '' : undefined}
+        >
+          {s.title}
+        </button>
+      ))
+    }
+  </div>
+  <figcaption>
+    Screens drawn by the display’s own firmware, with sample data. The board is modelled from the
+    real one.<span class="hint"> Drag to turn it.</span>
+  </figcaption>
+</figure>
+
+<script>
+  import type { DisplayScene } from '../../scripts/display-scene';
+
+  let cleanup: (() => void) | undefined;
+  const ramp = (v: number, from: number, to: number) => {
+    const t = Math.min(Math.max((v - from) / (to - from), 0), 1);
+    return t * t * (3 - 2 * t);
+  };
+
+  const setup = () => {
+    cleanup?.();
+    cleanup = undefined;
+    const figure = document.querySelector<HTMLElement>('[data-board]');
+    if (!figure) return;
+
+    const canvas = figure.querySelector('canvas')!;
+    const view = figure.querySelector<HTMLElement>('[data-view]')!;
+    const flats = [...view.querySelectorAll('img')];
+    const buttons = [...figure.querySelectorAll('button')];
+    const above = document.querySelector('[data-wave-top]');
+    const abort = new AbortController();
+    const { signal } = abort;
+    let scene: DisplayScene | undefined;
+    let gone = false;
+    let chosen = buttons[0];
+
+    buttons.forEach((button, i) =>
+      button.addEventListener(
+        'click',
+        () => {
+          chosen = button;
+          buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+          flats.forEach((img, n) => img.toggleAttribute('data-active', n === i));
+        },
+        { signal },
+      ),
+    );
+    cleanup = () => {
+      gone = true;
+      abort.abort();
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const day = () => (window.__navfolioTheme?.isDark() === false ? 1 : 0);
+    // The gathering plays only for a visitor who starts at the top.
+    let clock = scrollY > 80 ? 9 : 0;
+    const now = { page: Number(chosen.dataset.page), back: 0, turn: 0.5, day: day() };
+    let frame = 0;
+    let last = 0;
+    const tick = (time: number) => {
+      const dt = Math.min((time - last) / 1000, 0.05);
+      last = time;
+      clock += dt;
+      const ease = (from: number, to: number, speed: number) =>
+        from + (to - from) * (1 - Math.exp(-speed * dt));
+      const back = chosen.dataset.back === '' ? 1 : 0;
+      const sway = Math.sin(clock * 0.45);
+      now.page = ease(now.page, Number(chosen.dataset.page), 9);
+      now.back = ease(now.back, back, 3.2);
+      now.turn = ease(now.turn, back ? 0.93 + sway * 0.05 : 0.5 + sway * 0.2, 3.2);
+      now.day = ease(now.day, day(), 5);
+      scene!.render(
+        {
+          field: Math.min(clock * 2, 1),
+          intro: Math.min(0.35 + clock / 1.6, 1),
+          ceiling: (above?.getBoundingClientRect().bottom ?? 0) + 32,
+          drop: 0,
+          floor: innerHeight * 3,
+          day: now.day,
+          morph: ramp(clock, 0.5, 2.7),
+          show: ramp(clock, 2.2, 3.5),
+          out: 0,
+          turn: now.turn,
+          back: now.back,
+          page: now.page,
+        },
+        dt,
+      );
+      frame = requestAnimationFrame(tick);
+    };
+
+    const seen = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      canvas.style.visibility = entry.isIntersecting ? '' : 'hidden';
+      if (!entry.isIntersecting) return;
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    });
+    cleanup = () => {
+      gone = true;
+      abort.abort();
+      seen.disconnect();
+      cancelAnimationFrame(frame);
+      scene?.dispose();
+    };
+
+    (async () => {
+      try {
+        const { createDisplay } = await import('../../scripts/display-scene');
+        const made = await createDisplay(canvas, view, JSON.parse(canvas.dataset.screens!));
+        if (gone) return made.dispose();
+        scene = made;
+        figure.classList.add('is-3d');
+        seen.observe(view);
+      } catch {
+        // No WebGL: the flat pictures stay.
+      }
+    })();
+  };
+
+  document.addEventListener('astro:page-load', setup);
+  document.addEventListener('astro:before-swap', () => {
+    cleanup?.();
+    cleanup = undefined;
+  });
+</script>
+
+<style>
+  .board {
+    margin: 0;
+  }
+
+  canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100lvh;
+    pointer-events: none;
+  }
+
+  .board:not(.is-3d) canvas {
+    visibility: hidden;
+  }
+
+  .view {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    height: clamp(260px, 45vh, 600px);
+    touch-action: pan-y;
+  }
+
+  .is-3d .view {
+    cursor: grab;
+  }
+
+  .is-3d .view:active {
+    cursor: grabbing;
+  }
+
+  .view :global(img) {
+    grid-area: 1 / 1;
+    width: auto;
+    max-width: min(100%, 700px);
+    height: auto;
+    max-height: 88%;
+    border-radius: 6px;
+    object-fit: contain;
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+
+  .view :global(img[data-active]) {
+    opacity: 1;
+  }
+
+  .is-3d .view :global(img) {
+    visibility: hidden;
+  }
+
+  .controls {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 28px;
+  }
+
+  button {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: linear-gradient(var(--gold), var(--gold)) 50% calc(100% - 6px) / 0 2px no-repeat;
+    color: var(--paper-ink-faint);
+    font: 600 1.02rem var(--sans);
+    cursor: pointer;
+    transition:
+      color 300ms ease,
+      background-size 420ms var(--ease);
+  }
+
+  button:hover,
+  button[aria-pressed='true'] {
+    color: var(--paper-ink);
+  }
+
+  button[aria-pressed='true'] {
+    background-size: 100% 2px;
+  }
+
+  figcaption {
+    position: relative;
+    z-index: 1;
+    max-width: 58ch;
+    margin: 14px auto 0;
+    color: var(--paper-ink-faint);
+    font-size: 0.88rem;
+    text-align: center;
+  }
+
+  .board:not(.is-3d) .hint {
+    display: none;
+  }
+
+  @media (max-width: 720px) {
+    .view {
+      height: 40svh;
+    }
+
+    .controls {
+      gap: 0 18px;
+    }
+
+    button {
+      font-size: 0.95rem;
+    }
+  }
+</style>

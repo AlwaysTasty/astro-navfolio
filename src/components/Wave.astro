@@ -1,0 +1,56 @@
+---
+// The moving surface of points, filling the space under its neighbour marked [data-wave-top].
+// The parent needs `position: relative` (or fixed); text beside it needs a z-index of 1.
+interface Props {
+  /** Share of the height that fades out at the bottom; 0 lets it run off the edge. */
+  fade?: number;
+}
+
+const { fade = 0.16 } = Astro.props;
+---
+
+<canvas data-wave={fade} aria-hidden="true"></canvas>
+
+<script>
+  import { createWave } from '../scripts/wave';
+
+  let stops: (() => void)[] = [];
+  const stop = () => {
+    for (const end of stops) end();
+    stops = [];
+  };
+
+  const setup = () => {
+    stop();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const canvas of document.querySelectorAll<HTMLCanvasElement>('[data-wave]')) {
+      const above = canvas.parentElement!.querySelector('[data-wave-top]');
+      stops.push(
+        createWave(
+          canvas,
+          () => ({
+            ceiling: above
+              ? above.getBoundingClientRect().bottom - canvas.getBoundingClientRect().top + 28
+              : 0,
+            day: window.__navfolioTheme?.isDark() === false ? 1 : 0,
+          }),
+          { still, fade: Number(canvas.dataset.wave) },
+        ),
+      );
+    }
+  };
+
+  document.addEventListener('astro:page-load', setup);
+  document.addEventListener('astro:before-swap', stop);
+</script>
+
+<style>
+  canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+</style>
