@@ -38,7 +38,7 @@ export interface StageState {
   field: number;
   /** How far the surface has faded in and swelled up on arrival. */
   intro: number;
-  /** In pixels from the top of the window: where the highest crest may reach. */
+  /** In pixels from the top of the window: where the highest crest may reach, before `drop`. */
   ceiling: number;
   /** In pixels: how far below its place the surface sits, as it scrolls with the page. */
   drop: number;
@@ -56,7 +56,7 @@ export interface StageState {
   turn: number;
   /** 0: facing the viewer. 1: turned round to show the back. */
   back: number;
-  /** Which screen, fractional while swiping. */
+  /** Which screen; a change is drawn in from the top. */
   page: number;
 }
 
@@ -66,10 +66,22 @@ export interface DisplayScene {
 }
 
 const SCREEN = { w: 9.5, h: 5.383 };
+/** Seconds to redraw the whole screen. */
+const REDRAW = 0.8;
 const CAMERA_Z = 30;
 const FOV = 26;
 /** Half the height of the view, per unit of distance from the camera. */
 const HALF_VIEW = Math.tan((FOV * Math.PI) / 360).toFixed(6);
+
+// A small panel is refreshed over its data bus a strip at a time, each filled from the left, with
+// the old picture showing below until it is reached: here in 34 strips of 8 lines.
+const screenColour = /* glsl */ `
+  uniform sampler2D a, b;
+  uniform float uDrawn;
+  vec3 screenColour(vec3 before, vec3 after, vec2 at) {
+    return floor((1.0 - at.y) * 34.0) + at.x < uDrawn * 34.0 ? after : before;
+  }
+`;
 
 const roundedRect = (w: number, h: number, r: number) => {
   const s = new Shape();
@@ -87,11 +99,11 @@ const roundedRect = (w: number, h: number, r: number) => {
 };
 
 const fieldVertex = /* glsl */ `
-  uniform float uTime, uMorph, uOut, uPixel, uCell, uShift, uIntro, uDay, uLift;
+  ${screenColour}
+  uniform float uTime, uMorph, uOut, uPixel, uCell, uIntro, uDay, uLift;
   uniform float uAspect, uNear, uFar, uAmp, uRaise, uFloor;
   uniform vec2 uPointer;
   uniform mat4 uDevice;
-  uniform sampler2D a, b;
   varying vec4 vColor;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -154,8 +166,7 @@ const fieldVertex = /* glsl */ `
     cool = mix(cool, mix(vec3(0.56, 0.63, 0.77), vec3(0.13, 0.2, 0.38), smoothstep(-0.8, 0.9, h)), uDay);
     vec3 gold = mix(vec3(0.95, 0.76, 0.42), vec3(0.7, 0.48, 0.13), uDay);
     vec3 tone = mix(cool, gold, clamp(0.5 * smoothstep(0.5, 0.9, h) + lift * 0.7, 0.0, 1.0));
-    float sx = g.x + uShift;
-    vec3 screen = sx < 1.0 ? textureLod(a, vec2(sx, g.y), 0.0).rgb : textureLod(b, vec2(sx - 1.0, g.y), 0.0).rgb;
+    vec3 screen = screenColour(textureLod(a, g.xy, 0.0).rgb, textureLod(b, g.xy, 0.0).rgb, g.xy);
     // Soft at the horizon, and gone before it reaches the floor (the page's contact details).
     float edge = (1.0 - smoothstep(0.74, 1.0, g.y)) * drawn;
     // Light gathers on the crests and drains from the troughs.
@@ -274,7 +285,7 @@ export async function createDisplay(
     ),
   );
   glass.position.z = 0.05;
-  const pages = { a: { value: textures[0] }, b: { value: textures[1] }, uShift: { value: 0 } };
+  const pages = { a: { value: textures[0] }, b: { value: textures[0] }, uDrawn: { value: 0 } };
   const lit = { value: 0 };
   const screen = new Mesh(
     new PlaneGeometry(SCREEN.w, SCREEN.h),
@@ -283,13 +294,10 @@ export async function createDisplay(
       transparent: true,
       vertexShader: `varying vec2 vUv;
         void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      // The firmware changes page with a sideways swipe, so this does too.
-      fragmentShader: `uniform sampler2D a, b; uniform float uShift, uLit; varying vec2 vUv;
+      fragmentShader: `${screenColour}
+        uniform float uLit; varying vec2 vUv;
         void main() {
-          float x = vUv.x + uShift;
-          vec2 dx = dFdx(vUv); vec2 dy = dFdy(vUv);
-          vec3 c = x < 1.0 ? textureGrad(a, vec2(x, vUv.y), dx, dy).rgb
-                           : textureGrad(b, vec2(x - 1.0, vUv.y), dx, dy).rgb;
+          vec3 c = screenColour(texture2D(a, vUv).rgb, texture2D(b, vUv).rgb, vUv);
           gl_FragColor = vec4(c, uLit);
         }`,
     }),
@@ -428,6 +436,9 @@ export async function createDisplay(
 
   let time = 0;
   let slow = 0;
+  let page = 0;
+  let next = 0;
+  let drawn = 0;
   return {
     render(state, seconds) {
       if (!width || !height) return;
@@ -466,11 +477,17 @@ export async function createDisplay(
       );
       rig.updateMatrixWorld(true);
 
-      const page = Math.min(Math.max(state.page, 0), textures.length - 1);
-      const from = Math.min(Math.floor(page), textures.length - 2);
-      pages.a.value = textures[from];
-      pages.b.value = textures[from + 1];
-      pages.uShift.value = page - from;
+      // One redraw at a time; a quick scroll past several screens hurries through them.
+      if (!state.show) page = next = state.page;
+      else if (page === next) next = state.page;
+      drawn = page === next ? 0 : drawn + (seconds / REDRAW) * (next === state.page ? 1 : 3);
+      if (drawn >= 1) {
+        page = next;
+        drawn = 0;
+      }
+      pages.a.value = textures[page];
+      pages.b.value = textures[next];
+      pages.uDrawn.value = drawn;
 
       show.value = state.show;
       lit.value = Math.min(Math.max((state.show - 0.45) / 0.55, 0), 1);
@@ -479,7 +496,11 @@ export async function createDisplay(
       uniforms.uTime.value = time;
       const clip = (px: number) => 1 - (2 * px) / height;
       const top = Math.min(Math.max(clip(state.ceiling), -0.66), 0.5);
-      const amp = Math.min((top + 1) * 0.19, 0.18, (clip(state.ceiling) - clip(state.floor)) * 0.2);
+      const amp = Math.min(
+        (top + 1) * 0.19,
+        0.18,
+        (clip(state.ceiling) - clip(state.floor - state.drop)) * 0.2,
+      );
       uniforms.uAmp.value = amp;
       uniforms.uFar.value = top - amp;
       uniforms.uNear.value = -1.08 - amp;

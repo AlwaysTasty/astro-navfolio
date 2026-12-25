@@ -1,0 +1,50 @@
+---
+// The owner's photo. It fades into focus once the picture has arrived, however slow the network.
+import { Image } from 'astro:assets';
+import { portrait } from '../data/photos';
+
+interface Props {
+  width: number;
+  height: number;
+  /** Before the fade begins, in milliseconds. */
+  delay?: number;
+  class?: string;
+}
+const { delay = 0, class: className, ...size } = Astro.props;
+---
+
+<Image
+  {...size}
+  class:list={['portrait', className]}
+  style={`--delay:${delay}ms`}
+  src={portrait.src}
+  alt={portrait.alt}
+  fit="cover"
+  loading="eager"
+  fetchpriority="high"
+/>
+<script is:inline>
+  // Holds the fade at its first frame until the picture can be drawn.
+  (() => {
+    const photo = document.currentScript.previousElementSibling;
+    const play = () => (photo.style.animationPlayState = '');
+    photo.style.animationPlayState = 'paused';
+    photo.decode().then(play, play);
+  })();
+</script>
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    .portrait {
+      animation: focus 1300ms cubic-bezier(0.4, 0, 0.2, 1) var(--delay) backwards;
+    }
+
+    @keyframes focus {
+      from {
+        opacity: 0;
+        filter: blur(14px);
+        transform: translateY(18px) scale(1.03);
+      }
+    }
+  }
+</style>

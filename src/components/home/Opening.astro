@@ -7,7 +7,7 @@ import clock from '../../assets/display/clock.webp';
 import media from '../../assets/display/media.webp';
 import overview from '../../assets/display/overview.webp';
 
-// `page` is the screen's place on the device, so the swipe goes the way it really does.
+// `page` is the screen's place on the device.
 const screens = [
   {
     src: clock,
@@ -169,7 +169,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
       const f = footer?.getBoundingClientRect();
       goal.end = f ? clamp((innerHeight - f.top) / Math.min(f.height, innerHeight)) : 0;
       // The page is dark at both ends and turns light in between, unless the theme is dark.
-      const stage = goal.p < 0.93 || goal.end > 0.45 ? 'night' : 'day';
+      const stage = goal.p < 0.92 || goal.end > 0.45 ? 'night' : 'day';
       if (stage === root.dataset.stage) return;
       root.dataset.stage = stage;
       window.__navfolioTheme?.sync();
@@ -180,7 +180,6 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
     const isDay = () => (window.__navfolioTheme?.isDark() === false ? 1 : 0);
     const now = {
       p: goal.p,
-      page: Number(steps[0].dataset.page),
       field: 0,
       // The entrance plays only when the visitor starts at the top.
       intro: goal.p > 0.02 ? 1 : 0,
@@ -201,14 +200,14 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
       const along = clamp((p - SCREENS_FROM) / (SCREENS_TO - SCREENS_FROM));
       const index = Math.min(Math.floor(along * steps.length), steps.length - 1);
       activate(index);
-      now.page = ease(now.page, Number(steps[index].dataset.page), 9);
+      const page = Number(steps[index].dataset.page);
 
       const heroOut = ramp(p, 0.03, 0.17);
       hero.style.opacity = String(1 - heroOut);
       hero.style.transform = `translateY(${-heroOut * 90}px)`;
       hero.style.filter = heroOut > 0 && heroOut < 1 ? `blur(${heroOut * 10}px)` : '';
       hero.inert = heroOut > 0.6;
-      const showIn = ramp(p, 0.36, 0.45) * (1 - ramp(p, 0.9, 0.97));
+      const showIn = ramp(p, 0.36, 0.45) * (1 - ramp(p, 0.88, 0.93));
       show.style.opacity = String(showIn);
       show.style.setProperty('--rise', `${(1 - showIn) * (p < 0.6 ? 40 : -40)}px`);
       show.inert = showIn < 0.4;
@@ -220,7 +219,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
         ending
           ? {
               field: left < innerHeight ? 1 : 0,
-              ceiling: (projectsEnd ? bottom(projectsEnd) : 0) + left,
+              ceiling: (projectsEnd ? bottom(projectsEnd) : 0) - left,
               drop: left,
               floor: footer?.getBoundingClientRect().top ?? innerHeight,
               intro: 1,
@@ -230,7 +229,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
               out: 0,
               turn: 0,
               back: 0,
-              page: now.page,
+              page,
             }
           : {
               field: now.field,
@@ -240,11 +239,11 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
               intro: now.intro,
               day: now.day,
               morph: ramp(p, 0.06, 0.36),
-              show: ramp(p, 0.31, 0.44) * (1 - ramp(p, 0.9, 0.96)),
-              out: ramp(p, 0.92, 1),
+              show: ramp(p, 0.31, 0.44) * (1 - ramp(p, 0.88, 0.94)),
+              out: ramp(p, 0.89, 0.97),
               turn: along,
               back: ramp(along, 0.7, 0.86),
-              page: now.page,
+              page,
             },
         dt,
       );

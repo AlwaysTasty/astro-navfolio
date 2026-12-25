@@ -1,10 +1,9 @@
 ---
-import { Image } from 'astro:assets';
 import BaseHead from '../components/BaseHead.astro';
 import Icon from '../components/Icon.astro';
+import Portrait from '../components/Portrait.astro';
 import Wave from '../components/Wave.astro';
 import { card } from '../data/card';
-import { portrait } from '../data/photos';
 import { getSiteConfig } from '../data/site';
 import { getHtmlLang } from '../utils/ui-text';
 
@@ -30,15 +29,7 @@ const isOutside = (href: string) => href.startsWith('http') && !href.startsWith(
   <body>
     <main>
       <section aria-labelledby="card-name" data-wave-top>
-        <Image
-          class="photo"
-          src={portrait.src}
-          alt={portrait.alt}
-          width={176}
-          height={220}
-          fit="cover"
-          loading="eager"
-        />
+        <Portrait class="photo" width={176} height={220} />
         <h1 id="card-name">{fullName}</h1>
         <p class="headline">{card.headline}</p>
         <p class="tagline">{card.tagline}</p>

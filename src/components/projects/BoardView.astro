@@ -8,7 +8,7 @@ import clock from '../../assets/display/clock.webp';
 import media from '../../assets/display/media.webp';
 import overview from '../../assets/display/overview.webp';
 
-// `page` is the screen's place on the device, so the swipe goes the way it really does.
+// `page` is the screen's place on the device.
 const steps = [
   { page: 1, title: 'Markets', src: clock, alt: 'Clock screen: time, weather, SGX and NYSE hours' },
   {
@@ -112,7 +112,7 @@ const onDevice = [overview, clock, media].map((s) => s.src);
     const day = () => (window.__navfolioTheme?.isDark() === false ? 1 : 0);
     // The gathering plays only for a visitor who starts at the top.
     let clock = scrollY > 80 ? 9 : 0;
-    const now = { page: Number(chosen.dataset.page), back: 0, turn: 0.5, day: day() };
+    const now = { back: 0, turn: 0.5, day: day() };
     let frame = 0;
     let last = 0;
     const tick = (time: number) => {
@@ -123,7 +123,6 @@ const onDevice = [overview, clock, media].map((s) => s.src);
         from + (to - from) * (1 - Math.exp(-speed * dt));
       const back = chosen.dataset.back === '' ? 1 : 0;
       const sway = Math.sin(clock * 0.45);
-      now.page = ease(now.page, Number(chosen.dataset.page), 9);
       now.back = ease(now.back, back, 3.2);
       now.turn = ease(now.turn, back ? 0.93 + sway * 0.05 : 0.5 + sway * 0.2, 3.2);
       now.day = ease(now.day, day(), 5);
@@ -140,7 +139,7 @@ const onDevice = [overview, clock, media].map((s) => s.src);
           out: 0,
           turn: now.turn,
           back: now.back,
-          page: now.page,
+          page: Number(chosen.dataset.page),
         },
         dt,
       );

@@ -1,9 +1,8 @@
 ---
 import { getCollection } from 'astro:content';
-import { Image } from 'astro:assets';
 import Opening from '../components/home/Opening.astro';
 import PipelineDiagram from '../components/PipelineDiagram.astro';
-import { portrait } from '../data/photos';
+import Portrait from '../components/Portrait.astro';
 import { education, experience, investing, profile, recognition } from '../data/profile';
 import { getSiteConfig } from '../data/site';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -94,16 +93,7 @@ const person = {
             <a class="text-link" href={profile.github}>GitHub</a>
           </div>
         </div>
-        <Image
-          class="photo"
-          src={portrait.src}
-          alt={portrait.alt}
-          width={440}
-          height={550}
-          fit="cover"
-          loading="eager"
-          fetchpriority="high"
-        />
+        <Portrait class="photo" width={440} height={550} delay={450} />
       </div>
     </Opening>
 
@@ -275,6 +265,11 @@ const person = {
     padding-top: clamp(64px, 10vh, 120px);
   }
 
+  /* Slides up over the end of the opening, so Education arrives as the display breaks up. */
+  :global(.opening.is-3d) ~ .record-area {
+    margin-top: -60vh;
+  }
+
   /* Heading, content, dates. The heading stays while its rows pass. */
   .block {
     display: grid;
@@ -416,22 +411,11 @@ const person = {
       --wait: 870ms;
     }
 
-    .photo {
-      animation: unveil 1100ms var(--ease) 500ms backwards;
-    }
-
     @keyframes settle {
       from {
         opacity: 0;
         filter: blur(8px);
         transform: translateY(18px);
-      }
-    }
-
-    @keyframes unveil {
-      from {
-        clip-path: inset(100% 0 0 0);
-        transform: translateY(24px);
       }
     }
 
