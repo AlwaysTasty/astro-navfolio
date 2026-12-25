@@ -11,5 +11,4 @@ export const card = {
   github: 'https://github.com/AlwaysTasty',
   site: 'https://www.huiwen.fyi',
   resume: '/Resume.pdf',
-  avatar: '/images/ndd_coke.jpg',
 };

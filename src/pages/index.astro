@@ -1,22 +1,15 @@
 ---
 import { getCollection } from 'astro:content';
 import { Image } from 'astro:assets';
-import currentPhoto from '../assets/profile-photo.webp';
 import Opening from '../components/home/Opening.astro';
 import PipelineDiagram from '../components/PipelineDiagram.astro';
+import { portrait } from '../data/photos';
 import { education, experience, investing, profile, recognition } from '../data/profile';
 import { getSiteConfig } from '../data/site';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { sortByDateDesc } from '../utils/content-dates';
 
 const { site } = await getSiteConfig();
-
-// Drop headshot.jpg, .png or .webp into src/assets/ and it replaces the current photo.
-const [headshot] = Object.values(
-  import.meta.glob<{ default: ImageMetadata }>('../assets/headshot.{jpg,jpeg,png,webp}', {
-    eager: true,
-  }),
-);
 
 const record = [
   { id: 'education', heading: 'Education', items: education },
@@ -91,8 +84,8 @@ const posts = sortByDateDesc(await getCollection('blog', ({ data }) => !data.dra
         </div>
         <Image
           class="photo"
-          src={headshot?.default ?? currentPhoto}
-          alt={headshot ? `Portrait of ${profile.name}` : ''}
+          src={portrait.src}
+          alt={portrait.alt}
           width={440}
           height={550}
           fit="cover"

@@ -1,7 +1,10 @@
 ---
+import { Image } from 'astro:assets';
 import BaseHead from '../components/BaseHead.astro';
 import Icon from '../components/Icon.astro';
+import Wave from '../components/Wave.astro';
 import { card } from '../data/card';
+import { portrait } from '../data/photos';
 import { getSiteConfig } from '../data/site';
 import { getHtmlLang } from '../utils/ui-text';
 
@@ -9,7 +12,6 @@ const siteConfig = await getSiteConfig();
 const { fullName } = card;
 
 const links = [
-  { label: 'Save contact', icon: 'pin', href: '/contact.vcf', primary: true },
   { label: 'Résumé', icon: 'briefcase', href: card.resume },
   { label: 'LinkedIn', icon: 'linkedin', href: card.linkedin },
   { label: 'Email', icon: 'mail', href: `mailto:${card.email}` },
@@ -17,37 +19,47 @@ const links = [
   // ?full=1 tells the main site to stop sending this visitor back to the card.
   { label: 'Full website', icon: 'compass', href: `${card.site}/?full=1` },
 ];
+const isOutside = (href: string) => href.startsWith('http') && !href.startsWith(card.site);
 ---
 
 <!doctype html>
-<html lang={getHtmlLang(siteConfig)} data-palette={siteConfig.theme.palette}>
+<html lang={getHtmlLang(siteConfig)} data-palette={siteConfig.theme.palette} data-stage="night">
   <head>
     <BaseHead title={fullName} description={`${card.headline}. ${card.tagline}`} />
   </head>
   <body>
-    <main class="card-shell">
-      <section class="intro-card" aria-labelledby="card-name">
-        <img class="avatar" src={card.avatar} alt="" width="112" height="112" />
+    <main>
+      <section aria-labelledby="card-name" data-wave-top>
+        <Image
+          class="photo"
+          src={portrait.src}
+          alt={portrait.alt}
+          width={176}
+          height={220}
+          fit="cover"
+          loading="eager"
+        />
         <h1 id="card-name">{fullName}</h1>
         <p class="headline">{card.headline}</p>
         <p class="tagline">{card.tagline}</p>
 
-        <nav class="card-links" aria-label="Contact and links">
+        <a class="button" href="/contact.vcf">Save contact</a>
+        <nav aria-label="Links">
           {
             links.map((link) => (
               <a
                 href={link.href}
-                class:list={['card-link', { primary: link.primary }]}
-                {...(link.href.startsWith('http') &&
-                  !link.href.startsWith(card.site) && { target: '_blank', rel: 'noopener' })}
+                target={isOutside(link.href) ? '_blank' : undefined}
+                rel={isOutside(link.href) ? 'noopener' : undefined}
               >
                 <Icon name={link.icon} size={18} />
-                <span>{link.label}</span>
+                {link.label}
               </a>
             ))
           }
         </nav>
       </section>
+      <Wave fade={0} />
     </main>
     <script>
       // Android browsers only download .vcf files. The share sheet can hand it straight to Contacts.
@@ -70,101 +82,115 @@ const links = [
 </html>
 
 <style>
-  .card-shell {
+  main {
+    position: relative;
     display: grid;
+    width: 100%;
     min-height: 100svh;
-    place-items: center;
-    padding: 32px 16px;
-    background: var(--paper-bg);
+    margin: 0;
+    /* The foot is always left for the wave. */
+    padding: max(32px, 6svh) 24px 96px;
+    align-content: start;
+    justify-items: center;
+    overflow: hidden;
   }
 
-  .intro-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: min(100%, 400px);
-    text-align: center;
+  section {
+    position: relative;
+    z-index: 1;
+    width: min(100%, 420px);
   }
 
-  .avatar {
-    width: 112px;
-    height: 112px;
-    border: 1px solid var(--paper-line);
-    border-radius: 50%;
+  h1,
+  p {
+    margin: 0;
+  }
+
+  .photo {
+    display: block;
+    width: 80px;
+    height: 100px;
+    border-radius: 4px;
     object-fit: cover;
   }
 
   h1 {
-    margin: 18px 0 0;
-    color: var(--paper-ink);
-    font-size: 1.9rem;
-    line-height: 1.15;
+    margin: 18px 0 0 -0.03em;
+    font-size: clamp(2.8rem, 14vw, 3.9rem);
+    line-height: 1;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
   }
 
   .headline {
-    margin: 8px 0 0;
-    color: var(--paper-accent);
-    font-family: var(--font-ui-label);
-    font-size: 0.92rem;
-    font-weight: 700;
+    margin-top: 14px;
+    font-size: 1.12rem;
+    font-weight: 550;
   }
 
   .tagline {
-    margin: 12px 0 0;
+    margin-top: 4px;
     color: var(--paper-ink-soft);
-    font-size: 0.98rem;
-    line-height: 1.6;
+    text-wrap: pretty;
   }
 
-  .card-links {
-    display: grid;
-    gap: 10px;
+  .button {
+    justify-content: center;
     width: 100%;
-    margin-top: 28px;
+    min-height: 52px;
+    margin-top: 22px;
   }
 
-  .card-link {
+  nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 24px;
+    margin-top: 8px;
+  }
+
+  nav a {
     display: flex;
     align-items: center;
-    justify-content: center;
     gap: 10px;
-    min-height: 52px;
-    padding: 10px 16px;
-    border: 1px solid var(--paper-line);
-    border-radius: 12px;
-    background: var(--paper-control);
+    min-height: 50px;
+    border-bottom: 1px solid var(--paper-line);
     color: var(--paper-ink);
-    font-family: var(--font-ui-label);
-    font-size: 0.98rem;
-    font-weight: 700;
+    font-weight: 550;
     text-decoration: none;
-    transition:
-      transform 180ms ease,
-      border-color 180ms ease,
-      background 180ms ease;
+    transition: border-color 180ms ease;
   }
 
-  .card-link:hover,
-  .card-link:focus-visible {
-    border-color: var(--paper-line-strong);
-    background: var(--paper-control-hover);
-    transform: translateY(-1px);
+  nav a:last-child {
+    grid-column: 1 / -1;
+    border-bottom: 0;
   }
 
-  .card-link:focus-visible {
-    outline: 2px solid var(--paper-accent);
-    outline-offset: 3px;
+  nav :global(svg) {
+    color: var(--gold);
   }
 
-  .card-link.primary {
-    border-color: var(--paper-accent);
-    background: var(--paper-accent);
-    color: var(--paper-bg);
+  nav a:active {
+    border-color: var(--gold);
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .card-link {
-      transition: none;
+  @media (hover: hover) {
+    nav a:hover {
+      border-color: var(--gold);
+    }
+  }
+
+  /* The name settles in; the links are there from the first frame. */
+  @media (prefers-reduced-motion: no-preference) {
+    h1 {
+      animation: settle 800ms var(--ease) backwards;
+    }
+
+    @keyframes settle {
+      from {
+        opacity: 0;
+        filter: blur(8px);
+        transform: translateY(14px);
+      }
     }
   }
 </style>
