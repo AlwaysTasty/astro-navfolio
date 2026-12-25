@@ -1,0 +1,119 @@
+<!doctype html>
+<!--
+  The link preview image (1200x630). To regenerate it after a change, run from the repo root,
+  with the full path to the repo in both places:
+
+  msedge --headless=new --allow-file-access-from-files --window-size=1200,630 \
+    --virtual-time-budget=3000 --hide-scrollbars \
+    --screenshot="<repo>/src/assets/brand/og-image.png" "file:///<repo>/scripts/og/index.html"
+-->
+<html lang="en">
+  <meta charset="utf-8" />
+  <style>
+    @font-face {
+      font-family: Newsreader;
+      src: url('../../src/assets/fonts/newsreader-display.woff2');
+    }
+
+    @font-face {
+      font-family: Hanken;
+      font-weight: 100 900;
+      src: url('../../node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2');
+    }
+
+    body {
+      position: relative;
+      width: 1200px;
+      height: 630px;
+      margin: 0;
+      overflow: hidden;
+      background: #0b0f18;
+      color: #e9edf6;
+      font-family: Hanken;
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+    }
+
+    div {
+      position: absolute;
+      top: 74px;
+      left: 80px;
+    }
+
+    h1 {
+      margin: 0 0 26px -5px;
+      font: 400 158px/1 Newsreader;
+      letter-spacing: -0.03em;
+      white-space: nowrap;
+    }
+
+    p {
+      margin: 0;
+      font-size: 34px;
+      font-weight: 550;
+      line-height: 1.4;
+    }
+
+    span {
+      color: #d0a955;
+    }
+  </style>
+  <canvas width="1200" height="630"></canvas>
+  <div>
+    <h1>Wang Huiwen</h1>
+    <p>Computing &amp; Finance, Nanyang Technological University<br /><span>huiwen.fyi</span></p>
+  </div>
+  <script type="module">
+    // The same surface as src/scripts/wave.ts, drawn once, back to front.
+    const c = document.querySelector('canvas').getContext('2d');
+    const [W, H, T] = [1200, 630, 6];
+    const mix = (a, b, t) => a + (b - a) * t;
+    const smooth = (a, b, v) => {
+      const t = Math.min(Math.max((v - a) / (b - a), 0), 1);
+      return t * t * (3 - 2 * t);
+    };
+    const [cols, rows] = [190, 92];
+    const top = 1 - (2 * 356) / H;
+    const amp = 0.17;
+    const point = (i, r) => {
+      const [gx, gy] = [(i + 0.5) / cols, (r + 0.5) / rows];
+      const u = gx * 2 - 1;
+      const d = gy ** 1.3;
+      const h =
+        0.52 * Math.sin(u * 2.9 + d * 4.2 - T * 0.42) +
+        0.3 * Math.sin(u * -4.4 + d * 6 - T * 0.31 + 1.7) +
+        0.18 * Math.sin(u * 1.4 + d * 8.6 - T * 0.55 + 4);
+      const away = 21 + 64 * d;
+      const y = mix((-1.08 - amp) * 21, (top - amp) * 85, d) / away + h * amp;
+      return { x: ((u * mix(1.6, 1.08, d) + 1) / 2) * W, y: ((1 - y) / 2) * H, h, gy, away };
+    };
+    for (let r = rows - 1; r >= 0; r--) {
+      const row = Array.from({ length: cols }, (_, i) => point(i, r));
+      // Paint out whatever this row's crest hides.
+      c.fillStyle = '#0b0f18';
+      c.beginPath();
+      c.moveTo(row[0].x, H);
+      for (const p of row) c.lineTo(p.x, p.y + 1.5);
+      c.lineTo(row.at(-1).x, H);
+      c.fill();
+      for (const p of row) {
+        const lit = smooth(-0.55, 0.75, p.h);
+        const gold = 0.6 * smooth(0.4, 0.85, p.h);
+        const tone = [
+          [0.2, 0.8, 0.95],
+          [0.28, 0.87, 0.76],
+          [0.5, 1, 0.42],
+        ].map(([low, high, g]) => Math.round(255 * mix(mix(low, high, lit), g, gold)));
+        c.globalAlpha = (1 - smooth(0.74, 1, p.gy)) * mix(0.55, 1, smooth(-0.7, 0.45, p.h));
+        c.fillStyle = `rgb(${tone})`;
+        c.beginPath();
+        c.arc(p.x, p.y, Math.min(Math.max(26 / p.away, 0.6), 1.35), 0, 7);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    }
+  </script>
+</html>
