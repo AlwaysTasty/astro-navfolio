@@ -101,6 +101,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
 
 <script>
   import type { DisplayScene } from '../../scripts/display-scene';
+  import type { ObjectName } from '../../scripts/point-objects';
 
   declare global {
     interface Window {
@@ -136,6 +137,8 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
     // The surface keeps below the introduction and, at the end, between the projects and footer.
     const introEnd = hero.querySelector('.actions') ?? hero;
     const projectsEnd = document.querySelector('.project:last-of-type');
+    // The empty boxes beside the sections, which the points fill with objects.
+    const places = [...document.querySelectorAll<HTMLElement>('[data-object]')];
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const abort = new AbortController();
     const { signal } = abort;
@@ -181,6 +184,7 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
     const now = {
       p: goal.p,
       field: 0,
+      gather: 1,
       // The entrance plays only when the visitor starts at the top.
       intro: goal.p > 0.02 ? 1 : 0,
       day: isDay(),
@@ -197,8 +201,10 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
       now.day = root.classList.contains('theme-change') ? isDay() : ease(now.day, isDay(), 5);
 
       const { p } = now;
-      const along = clamp((p - SCREENS_FROM) / (SCREENS_TO - SCREENS_FROM));
-      const index = Math.min(Math.floor(along * steps.length), steps.length - 1);
+      const through = (at: number) => clamp((at - SCREENS_FROM) / (SCREENS_TO - SCREENS_FROM));
+      const along = through(p);
+      // The screen follows the scroll itself, not its smoothed copy, so it changes at once.
+      const index = Math.min(Math.floor(through(goal.p) * steps.length), steps.length - 1);
       activate(index);
       const page = Number(steps[index].dataset.page);
 
@@ -215,10 +221,19 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
       const ending = p >= 1;
       const bottom = (el: Element) => el.getBoundingClientRect().bottom;
       const left = root.scrollHeight - innerHeight - scrollY;
+      const boxes = places.map((el) => el.getBoundingClientRect());
+      // An object is built once its box is well into the window.
+      const reached = boxes.filter((b) => b.top + b.height / 2 < innerHeight * 0.8).length;
+      const object = Math.max(reached - 1, 0);
+      const beside = boxes.length > 0 && boxes[boxes.length - 1].bottom > 0;
+      // The last object gives its points back to the surface as the projects end.
+      const held = !ending || (projectsEnd && bottom(projectsEnd) > innerHeight) ? 1 : 0;
+      const step = ending && beside ? dt / 1.1 : 1;
+      now.gather += Math.min(Math.max(held - now.gather, -step), step);
       scene!.render(
         ending
           ? {
-              field: left < innerHeight ? 1 : 0,
+              field: beside || left < innerHeight ? 1 : 0,
               ceiling: (projectsEnd ? bottom(projectsEnd) : 0) - left,
               drop: left,
               floor: footer?.getBoundingClientRect().top ?? innerHeight,
@@ -230,6 +245,9 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
               turn: 0,
               back: 0,
               page,
+              gather: boxes.length ? now.gather : 0,
+              object,
+              boxes,
             }
           : {
               field: now.field,
@@ -244,11 +262,14 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
               turn: along,
               back: ramp(along, 0.7, 0.86),
               page,
+              gather: boxes.length ? ramp(p, 0.91, 1) : 0,
+              object,
+              boxes,
             },
         dt,
       );
-      // Rest while neither end of the page is in view.
-      const busy = p < 1 || goal.p < 1 || left < innerHeight;
+      // Rest while there is nothing to draw.
+      const busy = p < 1 || goal.p < 1 || beside || left < innerHeight;
       frame = busy ? requestAnimationFrame(tick) : 0;
     };
     const wake = () => {
@@ -293,7 +314,12 @@ const onDevice = [...screens].sort((a, b) => a.page - b.page).map((s) => s.src.s
     const start = async () => {
       try {
         const { createDisplay } = await import('../../scripts/display-scene');
-        const made = await createDisplay(canvas, view, JSON.parse(canvas.dataset.screens!));
+        const made = await createDisplay(
+          canvas,
+          view,
+          JSON.parse(canvas.dataset.screens!),
+          places.map((el) => el.dataset.object as ObjectName),
+        );
         if (gone) return made.dispose();
         scene = made;
         section.classList.add('is-ready');

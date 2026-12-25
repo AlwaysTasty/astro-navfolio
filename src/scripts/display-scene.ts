@@ -8,6 +8,7 @@ import {
   Color,
   DirectionalLight,
   DoubleSide,
+  Euler,
   Group,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -21,6 +22,7 @@ import {
   PlaneGeometry,
   PMREMGenerator,
   Points,
+  Quaternion,
   Scene,
   ShaderMaterial,
   Shape,
@@ -28,9 +30,12 @@ import {
   type Texture,
   TextureLoader,
   Vector2,
+  Vector3,
+  Vector4,
   WebGLRenderer,
 } from 'three';
 import { createBoard } from './display-board';
+import { type ObjectName, placeObject } from './point-objects';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export interface StageState {
@@ -58,6 +63,11 @@ export interface StageState {
   back: number;
   /** Which screen; a change is drawn in from the top. */
   page: number;
+  /** How far the points have left all of the above to build an object. */
+  gather?: number;
+  /** Which object, and the boxes on the page that each one fills. */
+  object?: number;
+  boxes?: DOMRect[];
 }
 
 export interface DisplayScene {
@@ -67,7 +77,9 @@ export interface DisplayScene {
 
 const SCREEN = { w: 9.5, h: 5.383 };
 /** Seconds to redraw the whole screen. */
-const REDRAW = 0.8;
+const REDRAW = 0.28;
+/** Seconds for the points to rebuild one object as the next. */
+const REBUILD = 1.1;
 const CAMERA_Z = 30;
 const FOV = 26;
 /** Half the height of the view, per unit of distance from the camera. */
@@ -104,6 +116,11 @@ const fieldVertex = /* glsl */ `
   uniform float uAspect, uNear, uFar, uAmp, uRaise, uFloor;
   uniform vec2 uPointer;
   uniform mat4 uDevice;
+  // The objects beside the sections: one being taken apart, one being built.
+  attribute vec4 s0, s1, s2, s3;
+  uniform vec4 uFrom, uTo;
+  uniform mat4 uFromPlace, uToPlace;
+  uniform float uGather, uBuilt, uDot;
   varying vec4 vColor;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -113,6 +130,12 @@ const fieldVertex = /* glsl */ `
     return 0.52 * sin(u * 2.9 + d * 4.2 - uTime * 0.42)
       + 0.3 * sin(u * -4.4 + d * 6.0 - uTime * 0.31 + 1.7)
       + 0.18 * sin(u * 1.4 + d * 8.6 - uTime * 0.55 + 4.0);
+  }
+
+  // Points set off one after another; the nearest edge first.
+  float share(float along, float seed, float edge) {
+    float m = clamp(along * 1.7 - seed * 0.45 - edge * 0.25, 0.0, 1.0);
+    return m * m * (3.0 - 2.0 * m);
   }
 
   void main() {
@@ -144,23 +167,32 @@ const fieldVertex = /* glsl */ `
     #ifdef MASK
       // An unseen sheet just under the points, so a crest hides what is behind it. It drops
       // away as the points take off.
-      open.y -= (0.006 + uMorph * 12.0) * reach;
+      open.y -= (0.006 + max(uMorph, uGather) * 12.0) * reach;
       gl_Position = projectionMatrix * viewMatrix * vec4(open, 1.0);
       return;
     #endif
 
     vec3 landed = (uDevice * vec4((g.x - 0.5) * ${SCREEN.w}, (g.y - 0.5) * ${SCREEN.h}, 0.03, 1.0)).xyz;
-    float m = clamp(uMorph * 1.7 - seed * 0.45 - (1.0 - g.y) * 0.25, 0.0, 1.0);
-    m = m * m * (3.0 - 2.0 * m);
+    float m = share(uMorph, seed, 1.0 - g.y);
 
     vec3 drift = vec3(hash(g + 1.7), hash(g + 4.1), hash(g + 9.3)) - 0.5;
     vec3 p = mix(open, landed, m);
     p += drift * vec3(5.0, 6.0, 7.0) * sin(3.14159 * m);
     p += (drift * vec3(16.0, 10.0, 14.0) + vec3(0.0, 3.0, 0.0)) * uOut * uOut;
 
+    vec4 from = mat4(s0, s1, s2, s3) * uFrom;
+    vec4 to = mat4(s0, s1, s2, s3) * uTo;
+    float k = share(uBuilt, seed, 0.0);
+    float gathered = share(uGather, seed, 0.0);
+    vec3 fromAt = (uFromPlace * vec4(from.xyz, 1.0)).xyz;
+    vec3 toAt = (uToPlace * vec4(to.xyz, 1.0)).xyz;
+    p = mix(p, mix(fromAt, toAt, k), gathered);
+    p += drift * vec3(2.4, 1.6, 3.0) * (sin(3.14159 * k) * gathered + sin(3.14159 * gathered));
+
     vec4 view = viewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * view;
     gl_PointSize = mix(clamp(52.0 / -view.z, 1.1, 2.6) * uPixel, uCell, m) * (1.0 - 0.5 * uOut);
+    gl_PointSize = mix(gl_PointSize, uDot, gathered);
 
     vec3 cool = mix(vec3(0.2, 0.28, 0.5), vec3(0.8, 0.87, 1.0), smoothstep(-0.55, 0.75, h));
     cool = mix(cool, mix(vec3(0.56, 0.63, 0.77), vec3(0.13, 0.2, 0.38), smoothstep(-0.8, 0.9, h)), uDay);
@@ -173,9 +205,20 @@ const fieldVertex = /* glsl */ `
     edge *= mix(0.55, 1.0, smoothstep(-0.7, 0.45, h));
     edge *= smoothstep(uFloor - 0.04, uFloor + 0.2, gl_Position.y / gl_Position.w);
     #ifdef LINES
-      vColor = vec4(tone, 0.38 * edge * (1.0 - smoothstep(0.0, 0.14, uMorph)));
+      vColor = vec4(tone, 0.38 * edge * (1.0 - smoothstep(0.0, 0.14, max(uMorph, uGather))));
     #else
       vColor = vec4(mix(tone, screen, m), mix(edge, 1.0, m) * (1.0 - uOut));
+      // Nearer dots are stronger, which is what gives an object its form.
+      float near = mix(
+        (fromAt.z - uFromPlace[3].z) / length(uFromPlace[0].xyz),
+        (toAt.z - uToPlace[3].z) / length(uToPlace[0].xyz),
+        k
+      );
+      near = smoothstep(-0.8, 0.8, near);
+      vec3 plain = mix(mix(vec3(0.3, 0.4, 0.66), vec3(0.86, 0.91, 1.0), near), mix(vec3(0.5, 0.58, 0.74), vec3(0.09, 0.16, 0.34), near), uDay);
+      vec3 built = mix(plain, gold, clamp(mix(from.w, to.w, k) - 1.0, 0.0, 1.0));
+      float seen = min(mix(from.w, to.w, k), 1.0) * mix(0.3, 1.0, near) * (1.0 - 0.4 * sin(3.14159 * k));
+      vColor = mix(vColor, vec4(built, seen), gathered);
     #endif
   }
 `;
@@ -198,6 +241,8 @@ export async function createDisplay(
   view: HTMLElement,
   /** In the order the device itself has them. */
   screens: string[],
+  /** Up to four, in the order the page has them. */
+  objects: ObjectName[] = [],
 ): Promise<DisplayScene> {
   const loader = new TextureLoader();
   const textures: Texture[] = await Promise.all(screens.map((src) => loader.loadAsync(src)));
@@ -322,6 +367,9 @@ export async function createDisplay(
   }
   const positions = new BufferAttribute(grid, 3);
   const pointGeometry = new BufferGeometry().setAttribute('position', positions);
+  objects.forEach((name, i) =>
+    pointGeometry.setAttribute(`s${i}`, new BufferAttribute(placeObject(name, cols * rows), 4)),
+  );
   const lineGeometry = new BufferGeometry().setAttribute('position', positions).setIndex(joins);
   const uniforms = {
     ...pages,
@@ -344,6 +392,13 @@ export async function createDisplay(
     /** Strength of the lift under the pointer; it fades in and out, the position never lags. */
     uLift: { value: 0 },
     uDevice: { value: new Matrix4() },
+    uGather: { value: 0 },
+    uBuilt: { value: 0 },
+    uDot: { value: 2 },
+    uFrom: { value: new Vector4() },
+    uTo: { value: new Vector4() },
+    uFromPlace: { value: new Matrix4() },
+    uToPlace: { value: new Matrix4() },
   };
   const shared = {
     uniforms,
@@ -434,8 +489,31 @@ export async function createDisplay(
   view.addEventListener('pointerup', release, { signal });
   view.addEventListener('pointercancel', release, { signal });
 
+  // Puts an object in the middle of its box, each turning in the way that shows it best.
+  const place = (matrix: Matrix4, name: ObjectName, box: DOMRect, unit: number) => {
+    const sway = Math.sin(time * 0.5) + uniforms.uPointer.value.x * 0.6;
+    const pose = {
+      book: new Euler(0.72, sway * 0.3, 0),
+      skyline: new Euler(0.38, 0.62 + sway * 0.2, 0),
+      helix: new Euler(0, time * 0.6, -0.42, 'ZYX'),
+      cup: new Euler(0.22, sway * 0.5, 0),
+    }[name];
+    matrix.compose(
+      new Vector3(
+        (box.left + box.width / 2 - width / 2) * unit,
+        (height / 2 - box.top - box.height / 2) * unit,
+        0,
+      ),
+      new Quaternion().setFromEuler(pose),
+      new Vector3().setScalar(Math.min(box.height / 2.35, box.width / 2.7) * unit),
+    );
+  };
+
   let time = 0;
   let slow = 0;
+  let from = -1;
+  let to = -1;
+  let built = 0;
   let page = 0;
   let next = 0;
   let drawn = 0;
@@ -515,8 +593,27 @@ export async function createDisplay(
       uniforms.uField.value = state.field * (1 - lit.value);
       uniforms.uCell.value = ((SCREEN.w * scale) / unit / cols) * pixel * 1.05;
       uniforms.uDevice.value.copy(device.matrixWorld);
+
+      const { gather = 0, object = 0, boxes = [] } = state;
+      uniforms.uGather.value = gather;
+      if (gather > 0 && boxes.length) {
+        // One rebuild at a time, hurrying through any that a quick scroll has already passed.
+        if (from < 0 || gather < 0.05) from = to = object;
+        else if (from === to) to = object;
+        built = from === to ? 0 : built + (seconds / REBUILD) * (to === object ? 1 : 3);
+        if (built >= 1) {
+          from = to;
+          built = 0;
+        }
+        uniforms.uBuilt.value = built;
+        uniforms.uFrom.value.set(0, 0, 0, 0).setComponent(from, 1);
+        uniforms.uTo.value.set(0, 0, 0, 0).setComponent(to, 1);
+        uniforms.uDot.value = (small ? 1.2 : 1.6) * pixel;
+        place(uniforms.uFromPlace.value, objects[from], boxes[from], unit);
+        place(uniforms.uToPlace.value, objects[to], boxes[to], unit);
+      }
       points.visible = uniforms.uField.value > 0.002;
-      lines.visible = points.visible && state.morph < 0.14;
+      lines.visible = points.visible && Math.max(state.morph, gather) < 0.14;
       mask.visible = lines.visible;
 
       renderer.render(scene, camera);
