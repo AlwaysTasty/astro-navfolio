@@ -495,8 +495,8 @@ export async function createDisplay(
     const pose = {
       book: new Euler(0.72, sway * 0.3, 0),
       skyline: new Euler(0.38, 0.62 + sway * 0.2, 0),
-      helix: new Euler(0, time * 0.6, -0.42, 'ZYX'),
-      cup: new Euler(0.22, sway * 0.5, 0),
+      chart: new Euler(0.16, -0.42 + sway * 0.22, 0),
+      medal: new Euler(0.08, sway * 0.55, 0),
     }[name];
     matrix.compose(
       new Vector3(
