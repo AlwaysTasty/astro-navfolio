@@ -16,6 +16,7 @@ import {
   type Material,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshPhysicalMaterial,
   NormalBlending,
   PerspectiveCamera,
@@ -35,7 +36,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { createBoard } from './display-board';
-import { type ObjectName, placeObject } from './point-objects';
+import { buildObject, type ObjectName } from './point-objects';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export interface StageState {
@@ -215,9 +216,9 @@ const fieldVertex = /* glsl */ `
         k
       );
       near = smoothstep(-0.8, 0.8, near);
-      vec3 plain = mix(mix(vec3(0.3, 0.4, 0.66), vec3(0.86, 0.91, 1.0), near), mix(vec3(0.5, 0.58, 0.74), vec3(0.09, 0.16, 0.34), near), uDay);
-      vec3 built = mix(plain, gold, clamp(mix(from.w, to.w, k) - 1.0, 0.0, 1.0));
-      float seen = min(mix(from.w, to.w, k), 1.0) * mix(0.3, 1.0, near) * (1.0 - 0.4 * sin(3.14159 * k));
+      vec3 plain = mix(mix(vec3(0.45, 0.55, 0.82), vec3(0.86, 0.91, 1.0), near), mix(vec3(0.3, 0.39, 0.6), vec3(0.09, 0.16, 0.34), near), uDay);
+      vec3 built = mix(plain, gold, mix(step(from.w, -0.001), step(to.w, -0.001), k));
+      float seen = mix(abs(from.w), abs(to.w), k) * mix(0.55, 1.0, near) * (1.0 - 0.4 * sin(3.14159 * k));
       vColor = mix(vColor, vec4(built, seen), gathered);
     #endif
   }
@@ -367,9 +368,23 @@ export async function createDisplay(
   }
   const positions = new BufferAttribute(grid, 3);
   const pointGeometry = new BufferGeometry().setAttribute('position', positions);
-  objects.forEach((name, i) =>
-    pointGeometry.setAttribute(`s${i}`, new BufferAttribute(placeObject(name, cols * rows), 4)),
-  );
+  // Each object's solid is never seen; it only hides the dots behind it.
+  const unseen = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide });
+  const solids = objects.map((name, i) => {
+    const { spots, corners, triangles } = buildObject(name, cols * rows);
+    pointGeometry.setAttribute(`s${i}`, new BufferAttribute(spots, 4));
+    const solid = new Mesh(
+      new BufferGeometry()
+        .setAttribute('position', new BufferAttribute(corners, 3))
+        .setIndex(triangles),
+      unseen,
+    );
+    solid.matrixAutoUpdate = false;
+    solid.frustumCulled = false;
+    solid.visible = false;
+    scene.add(solid);
+    return solid;
+  });
   const lineGeometry = new BufferGeometry().setAttribute('position', positions).setIndex(joins);
   const uniforms = {
     ...pages,
@@ -493,9 +508,9 @@ export async function createDisplay(
   const place = (matrix: Matrix4, name: ObjectName, box: DOMRect, unit: number) => {
     const sway = Math.sin(time * 0.5) + uniforms.uPointer.value.x * 0.6;
     const pose = {
-      book: new Euler(0.72, sway * 0.3, 0),
-      skyline: new Euler(0.38, 0.62 + sway * 0.2, 0),
-      chart: new Euler(0.16, -0.42 + sway * 0.22, 0),
+      book: new Euler(0.72, -0.18 + sway * 0.2, 0),
+      skyline: new Euler(0.2, -0.3 + sway * 0.13, 0),
+      chart: new Euler(0.2, -0.4 + sway * 0.16, 0),
       medal: new Euler(0.08, sway * 0.55, 0),
     }[name];
     matrix.compose(
@@ -596,6 +611,7 @@ export async function createDisplay(
 
       const { gather = 0, object = 0, boxes = [] } = state;
       uniforms.uGather.value = gather;
+      for (const solid of solids) solid.visible = false;
       if (gather > 0 && boxes.length) {
         // One rebuild at a time, hurrying through any that a quick scroll has already passed.
         if (from < 0 || gather < 0.05) from = to = object;
@@ -608,9 +624,19 @@ export async function createDisplay(
         uniforms.uBuilt.value = built;
         uniforms.uFrom.value.set(0, 0, 0, 0).setComponent(from, 1);
         uniforms.uTo.value.set(0, 0, 0, 0).setComponent(to, 1);
-        uniforms.uDot.value = (small ? 1.2 : 1.6) * pixel;
+        uniforms.uDot.value = (small ? 1.05 : 1.35) * pixel;
         place(uniforms.uFromPlace.value, objects[from], boxes[from], unit);
         place(uniforms.uToPlace.value, objects[to], boxes[to], unit);
+        // The solid comes forward into place as the last dots land, and backs away as they leave.
+        const settle = (which: number, matrix: Matrix4, ready: number) => {
+          const at = Math.min(ready, (gather - 0.8) / 0.2);
+          solids[which].visible = at > 0;
+          solids[which].matrix.copy(matrix);
+          solids[which].matrix.elements[14] -= (1 - at) * 5 + 0.03;
+          solids[which].matrixWorldNeedsUpdate = true;
+        };
+        settle(from, uniforms.uFromPlace.value, 1 - built * 4);
+        if (to !== from) settle(to, uniforms.uToPlace.value, (built - 0.7) / 0.3);
       }
       points.visible = uniforms.uField.value > 0.002;
       lines.visible = points.visible && Math.max(state.morph, gather) < 0.14;
