@@ -31,9 +31,21 @@ const projects = sortByDateDesc(
   .filter((p) => p.id !== 'index')
   .sort((a, b) => Number(b.id.startsWith('distributed')) - Number(a.id.startsWith('distributed')));
 const posts = sortByDateDesc(await getCollection('blog', ({ data }) => !data.draft)).slice(0, 3);
+
+// Tells search engines whose site this is and which profiles belong to them.
+const person = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: profile.name,
+  url: site.url,
+  description: profile.headline,
+  affiliation: { '@type': 'CollegeOrUniversity', name: 'Nanyang Technological University' },
+  sameAs: [profile.linkedin, profile.github],
+};
 ---
 
 <BaseLayout title={site.pageTitle} description={site.pageDescription} stage="night">
+  <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(person)} />
   <script is:inline slot="head">
     // Phones landing on the homepage see the intro card first, until they pick "Full website" there (?full=1).
     (() => {
@@ -60,7 +72,7 @@ const posts = sortByDateDesc(await getCollection('blog', ({ data }) => !data.dra
       if (loadedHere && matchMedia('(max-width: 720px)').matches) location.replace('/card');
     })();
   </script>
-  <main class="home" data-pagefind-body>
+  <main class="home" id="main" data-pagefind-body>
     <Opening>
       <div class="intro">
         <div>

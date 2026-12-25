@@ -352,3 +352,20 @@ main.blog-layout.blog-layout-centered .article-card {
 :root[data-stage='night']:has([data-opening]) .blog-top-nav {
   background: transparent;
 }
+
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  top: 12px;
+  left: 12px;
+  padding: 10px 16px;
+  border-radius: 4px;
+  background: var(--paper-ink);
+  color: var(--paper-surface);
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
